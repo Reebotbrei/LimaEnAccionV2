@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class SosActiveUiState(
     val deliveryState: SosDeliveryState = SosDeliveryState.PREPARANDO,
@@ -118,9 +119,9 @@ class SosActiveViewModel @JvmOverloads constructor(
                 // Flujo seguro de simulación / modo prueba
                 delay(1200)
                 _uiState.value = _uiState.value.copy(deliveryState = SosDeliveryState.RECIBIDA_SISTEMA)
-                delay(800)
-                _uiState.value = _uiState.value.copy(deliveryState = SosDeliveryState.CONTACTOS_NOTIFICADOS)
             } else {
+                var firestoreOk = false
+                var backendOk = false
                 val sosId = "sos_${System.currentTimeMillis()}"
                 com.limaenaccion.core.util.OwnIncidentRegistry.add(sosId)
                 val currentUser = SessionManager.currentUser.value
@@ -152,8 +153,16 @@ class SosActiveViewModel @JvmOverloads constructor(
                             "falseReportsCount" to 0,
                             "commentsCount" to 0
                         )
-                        firestore.collection("reportes").document(sosId).set(reportDoc).await()
-                        Log.d("SOS_VM", "✅ [FIRESTORE] Alerta SOS transmitida en vivo con GPS real: ${loc.latitude}, ${loc.longitude}")
+                        val sent = withTimeoutOrNull(5_000L) {
+                            firestore.collection("reportes").document(sosId).set(reportDoc).await()
+                            true
+                        } == true
+                        if (sent) {
+                            firestoreOk = true
+                            Log.d("SOS_VM", "✅ [FIRESTORE] Alerta SOS transmitida en vivo con GPS real: ${loc.latitude}, ${loc.longitude}")
+                        } else {
+                            Log.w("SOS_VM", "Timeout Firestore SOS: sin confirmación del servidor en 5s")
+                        }
                     }
                 } catch (e: Exception) {
                     Log.w("SOS_VM", "Aviso Firestore SOS: ${e.message}")
@@ -177,14 +186,19 @@ class SosActiveViewModel @JvmOverloads constructor(
                             )
                         )
                     }
-                    _uiState.value = _uiState.value.copy(deliveryState = SosDeliveryState.RECIBIDA_SISTEMA)
-                    delay(800)
-                    _uiState.value = _uiState.value.copy(deliveryState = SosDeliveryState.CONTACTOS_NOTIFICADOS)
+                    backendOk = true
                 } catch (e: Exception) {
-                    // Estado honesto si la red falla: el usuario no es engañado y se le ofrece marcación directa
-                    _uiState.value = _uiState.value.copy(
+                    Log.w("SOS_VM", "Aviso backend SOS: ${e.message}")
+                }
+
+                // Estado honesto: la alerta cuenta como registrada si llegó a la red vecinal (Firestore) o al
+                // backend. Esto NO avisa a los contactos: eso solo ocurre cuando el usuario envía el SMS.
+                _uiState.value = if (firestoreOk || backendOk) {
+                    _uiState.value.copy(deliveryState = SosDeliveryState.RECIBIDA_SISTEMA)
+                } else {
+                    _uiState.value.copy(
                         deliveryState = SosDeliveryState.ERROR_ENVIO,
-                        errorMessage = "Sin conexión de red con la central. Usa marcación directa inmediata."
+                        errorMessage = "Sin conexión de red: la alerta no salió del teléfono. Llama o envía el SMS ahora."
                     )
                 }
             }

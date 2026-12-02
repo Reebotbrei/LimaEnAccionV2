@@ -182,7 +182,19 @@ fun MainScreen(
     ) { paddingValues ->
         NavHost(navController = innerNavController, startDestination = "tab_home", modifier = Modifier.padding(paddingValues)) {
             composable("tab_home") {
-                DashboardScreen(onSosClick = onSosClick, onNavigateToIncidentDetail = onNavigateToIncidentDetail, onReportClick = onReportClick)
+                DashboardScreen(
+                    onSosClick = onSosClick,
+                    onNavigateToIncidentDetail = onNavigateToIncidentDetail,
+                    onReportClick = onReportClick,
+                    // La campana abre la pestaña Alertas (mismo comportamiento que la barra inferior)
+                    onNotificationsClick = {
+                        innerNavController.navigate("tab_alerts") {
+                            popUpTo(innerNavController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
             }
             composable("tab_alerts") {
                 AlertsListScreen(onIncidentClick = onNavigateToIncidentDetail)

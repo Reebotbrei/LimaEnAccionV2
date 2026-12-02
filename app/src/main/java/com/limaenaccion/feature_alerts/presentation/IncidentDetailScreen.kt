@@ -1,6 +1,11 @@
 package com.limaenaccion.feature_alerts.presentation
 
-import androidx.compose.foundation.background
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
@@ -62,15 +67,22 @@ fun IncidentDetailScreen(
             is UiState.Success -> {
                 val incident = state.data
                 Column(modifier = Modifier.fillMaxSize().padding(paddingValues).verticalScroll(rememberScrollState())) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(180.dp).background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text("Evidencia fotográfica adjunta", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    // Solo se muestra evidencia si el reporte realmente trae una foto
+                    val photo = remember(incident.photoBase64) {
+                        incident.photoBase64?.takeIf { it.isNotBlank() }?.let { raw ->
+                            try {
+                                val bytes = Base64.decode(raw.substringAfter(","), Base64.DEFAULT)
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            } catch (_: Exception) { null }
                         }
+                    }
+                    if (photo != null) {
+                        Image(
+                            bitmap = photo.asImageBitmap(),
+                            contentDescription = "Evidencia fotográfica del incidente",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(220.dp)
+                        )
                     }
 
                     Column(modifier = Modifier.padding(20.dp)) {
@@ -124,7 +136,19 @@ fun IncidentDetailScreen(
                         }
 
                         Spacer(modifier = Modifier.height(24.dp))
-                        PrimaryButton(text = "Aportar testimonio o información", onClick = onNavigateBack)
+                        Text(
+                            "${incident.witnessCount} vecino(s) confirmaron haberlo visto",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (incident.hasWitnessed) {
+                            OutlinedButton(onClick = viewModel::onToggleWitness, modifier = Modifier.fillMaxWidth()) {
+                                Text("Retirar mi confirmación")
+                            }
+                        } else {
+                            PrimaryButton(text = "Yo también lo vi", onClick = viewModel::onToggleWitness)
+                        }
                     }
                 }
             }

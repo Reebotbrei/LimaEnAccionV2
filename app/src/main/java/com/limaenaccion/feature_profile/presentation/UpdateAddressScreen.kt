@@ -44,13 +44,13 @@ fun UpdateAddressScreen(
             }
         },
         bottomBar = {
-            PrimaryButton(text = "Guardar cambios", onClick = viewModel::onSaveClicked, enabled = uiState.isPhoneVerified, modifier = Modifier.padding(16.dp))
+            PrimaryButton(text = "Guardar cambios", onClick = viewModel::onSaveClicked, enabled = uiState.canSave, modifier = Modifier.padding(16.dp))
         }
     ) { paddingValues ->
         Column(modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 24.dp)) {
             Text("Actualizar domicilio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
-            Text("El cambio de zona requiere verificación. Solo podrás actualizar tu domicilio una vez por mes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Tu zona define qué alertas vecinales consideramos cercanas a ti.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(16.dp))
 
             Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFFEF3C7), border = BorderStroke(1.dp, Color(0xFFF59E0B))) {
@@ -61,7 +61,7 @@ fun UpdateAddressScreen(
                         buildAnnotatedString {
                             append("Tu zona actual: ")
                             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(uiState.currentZone) }
-                            append(". Al cambiar de zona perderás tu historial de alertas local.")
+                            append(".")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF92400E)
@@ -79,22 +79,6 @@ fun UpdateAddressScreen(
             Spacer(modifier = Modifier.height(4.dp))
             DropdownField(icon = Icons.Filled.Home, selectedValue = uiState.newNeighborhood, placeholder = "Selecciona tu vecindario", options = MOCK_NEIGHBORHOODS, onOptionSelected = viewModel::onNeighborhoodChange)
 
-            Spacer(modifier = Modifier.height(20.dp))
-            if (uiState.isPhoneVerified) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Número verificado", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Surface(shape = RoundedCornerShape(50), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary), onClick = viewModel::onVerifyWithSmsClicked, modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Sms, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Verificar con SMS", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
             Spacer(modifier = Modifier.height(24.dp))
         }
     }

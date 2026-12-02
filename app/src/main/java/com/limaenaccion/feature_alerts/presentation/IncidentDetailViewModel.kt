@@ -33,4 +33,19 @@ class IncidentDetailViewModel @JvmOverloads constructor(
             _uiState.value = if (incident != null) UiState.Success(incident) else UiState.Error("No se encontró el incidente")
         }
     }
+
+    /** "Yo también lo vi": suma/resta un testigo en Firestore y actualiza la vista al instante. */
+    fun onToggleWitness() {
+        val current = (_uiState.value as? UiState.Success)?.data ?: return
+        val wasWitnessed = current.hasWitnessed
+        val updated = current.copy(
+            hasWitnessed = !wasWitnessed,
+            witnessCount = (current.witnessCount + if (wasWitnessed) -1 else 1).coerceAtLeast(0)
+        )
+        _uiState.value = UiState.Success(updated)
+        viewModelScope.launch {
+            val result = repository.toggleWitness(current.id, wasWitnessed)
+            if (result.isFailure) _uiState.value = UiState.Success(current) // revertir si falló
+        }
+    }
 }

@@ -277,8 +277,7 @@ fun SosActiveScreen(
                     )
 
                     // Paso 2: Central de Emergencias
-                    val serverCompleted = uiState.deliveryState == SosDeliveryState.RECIBIDA_SISTEMA ||
-                            uiState.deliveryState == SosDeliveryState.CONTACTOS_NOTIFICADOS
+                    val serverCompleted = uiState.deliveryState == SosDeliveryState.RECIBIDA_SISTEMA
                     val serverLoading = uiState.deliveryState == SosDeliveryState.ENVIANDO
                     val serverError = uiState.deliveryState == SosDeliveryState.ERROR_ENVIO
 
@@ -321,18 +320,22 @@ fun SosActiveScreen(
                     )
 
                     // Paso 3: Contactos de Auxilio Notificados por SMS
-                    val contactsCompleted = uiState.deliveryState == SosDeliveryState.CONTACTOS_NOTIFICADOS
+                    // Honesto: los contactos solo se enteran si el usuario envía el SMS desde su app de mensajes
+                    val contactCount = uiState.contactPhones.size
+                    val noContacts = contactCount == 0
+                    val contactsCompleted = uiState.smsSentNotice && !noContacts
                     SosStatusStepRow(
-                        icon = Icons.AutoMirrored.Filled.Message,
+                        icon = if (noContacts) Icons.Filled.Warning else Icons.AutoMirrored.Filled.Message,
                         title = strings.sosStepContacts,
-                        description = if (contactsCompleted) {
-                            "SMS preparado con coordenadas GPS exactas (${uiState.contactPhones.size} contactos registrados)"
-                        } else {
-                            "Preparando mensaje satelital y lista de contactos..."
+                        description = when {
+                            noContacts -> "No tienes contactos de auxilio registrados. Nadie será avisado por SMS."
+                            contactsCompleted -> "SMS con tu ubicación abierto para $contactCount contacto(s). Verifica que se haya enviado."
+                            else -> "Aún NO avisados. Toca \"Enviar SMS GPS\" para alertar a tus $contactCount contacto(s)."
                         },
                         isCompleted = contactsCompleted,
-                        isLoading = uiState.deliveryState == SosDeliveryState.RECIBIDA_SISTEMA,
-                        accentColor = Color(0xFFFBBF24)
+                        isLoading = false,
+                        isError = noContacts,
+                        accentColor = if (noContacts) Color(0xFFF87171) else Color(0xFFFBBF24)
                     )
 
                     HorizontalDivider(

@@ -34,11 +34,11 @@ class SosHonestoUnitTest {
     @Test
     fun testSosDeliveryStatesHierarchy() {
         val states = SosDeliveryState.values()
-        assertEquals(5, states.size)
+        // Sin estado "CONTACTOS_NOTIFICADOS": el sistema no avisa a contactos por sí solo
+        assertEquals(4, states.size)
         assertTrue(states.contains(SosDeliveryState.PREPARANDO))
         assertTrue(states.contains(SosDeliveryState.ENVIANDO))
         assertTrue(states.contains(SosDeliveryState.RECIBIDA_SISTEMA))
-        assertTrue(states.contains(SosDeliveryState.CONTACTOS_NOTIFICADOS))
         assertTrue(states.contains(SosDeliveryState.ERROR_ENVIO))
     }
 }

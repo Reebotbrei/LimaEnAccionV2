@@ -40,6 +40,7 @@ fun DashboardScreen(
     onSosClick: () -> Unit,
     onNavigateToIncidentDetail: (String) -> Unit,
     onReportClick: () -> Unit,
+    onNotificationsClick: () -> Unit = {},
     viewModel: DashboardViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -91,7 +92,7 @@ fun DashboardScreen(
                                 Text(strings.reportBtn, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            IconButton(onClick = { /* Notificaciones */ }) {
+                            IconButton(onClick = onNotificationsClick) {
                                 Icon(Icons.Filled.Notifications, contentDescription = "Alertas", tint = MaterialTheme.colorScheme.onSurface)
                             }
                         }

@@ -23,10 +23,16 @@ data class UpdateAddressUiState(
     val currentZone: String = "Lima, Perú",
     val newDistrict: String = "San Juan de Lurigancho",
     val newNeighborhood: String = "Caja de Agua",
-    val isPhoneVerified: Boolean = false,
+    val originalDistrict: String = "",
+    val originalNeighborhood: String = "",
     val isLoading: Boolean = false,
     val changesSaved: Boolean = false
-)
+) {
+    /** Se puede guardar si hay un cambio real y ambos campos están completos (sin verificación SMS simulada). */
+    val canSave: Boolean
+        get() = !isLoading && newDistrict.isNotBlank() && newNeighborhood.isNotBlank() &&
+            (newDistrict != originalDistrict || newNeighborhood != originalNeighborhood)
+}
 
 class UpdateAddressViewModel @JvmOverloads constructor(
     application: Application,
@@ -49,23 +55,20 @@ class UpdateAddressViewModel @JvmOverloads constructor(
                     _uiState.value = _uiState.value.copy(
                         currentZone = zone.ifBlank { "Lima, Perú" },
                         newDistrict = user.distrito.ifBlank { "San Juan de Lurigancho" },
-                        newNeighborhood = user.urbanizacion.ifBlank { "Caja de Agua" }
+                        newNeighborhood = user.urbanizacion.ifBlank { "Caja de Agua" },
+                        originalDistrict = user.distrito,
+                        originalNeighborhood = user.urbanizacion
                     )
                 }
             }
         }
     }
 
-    fun onDistrictChange(value: String) { _uiState.value = _uiState.value.copy(newDistrict = value, isPhoneVerified = false) }
-    fun onNeighborhoodChange(value: String) { _uiState.value = _uiState.value.copy(newNeighborhood = value, isPhoneVerified = false) }
-
-    fun onVerifyWithSmsClicked() {
-        // Se simula la verificación inmediata.
-        _uiState.value = _uiState.value.copy(isPhoneVerified = true)
-    }
+    fun onDistrictChange(value: String) { _uiState.value = _uiState.value.copy(newDistrict = value) }
+    fun onNeighborhoodChange(value: String) { _uiState.value = _uiState.value.copy(newNeighborhood = value) }
 
     fun onSaveClicked() {
-        if (!_uiState.value.isPhoneVerified) return
+        if (!_uiState.value.canSave) return
         val currentUser = SessionManager.currentUser.value ?: return
 
         val updatedUser = currentUser.copy(

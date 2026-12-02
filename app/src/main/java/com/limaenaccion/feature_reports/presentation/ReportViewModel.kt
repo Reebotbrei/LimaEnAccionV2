@@ -37,7 +37,6 @@ data class ReportUiState(
     val photoSizeMb: Double = 0.45,
     val photoBitmap: Bitmap? = null,
     val photoBase64: String? = null,
-    val hasVoiceNote: Boolean = false,
     val isPublishing: Boolean = false,
     val published: Boolean = false,
     val errorMessage: String? = null,
@@ -157,13 +156,6 @@ class ReportViewModel @JvmOverloads constructor(
 
     fun onDescriptionChange(value: String) {
         _uiState.value = _uiState.value.copy(description = value, hasDraftSaved = true)
-    }
-
-    fun onToggleVoiceNote() {
-        _uiState.value = _uiState.value.copy(
-            hasVoiceNote = !_uiState.value.hasVoiceNote,
-            hasDraftSaved = true
-        )
     }
 
     fun resetReport() {

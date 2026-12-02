@@ -421,31 +421,6 @@ fun ReportDetailsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Nota de Voz Opcional
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (uiState.hasVoiceNote) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                onClick = viewModel::onToggleVoiceNote,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            if (uiState.hasVoiceNote) "Nota de voz adjunta" else "Grabar nota de voz (Opcional)",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text("Máximo 60 segundos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(18.dp))
 
             // 5. PROTECCIÓN DE IDENTIDAD Y TRANSPARENCIA

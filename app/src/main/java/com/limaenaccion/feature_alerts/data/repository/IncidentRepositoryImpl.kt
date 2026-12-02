@@ -374,6 +374,7 @@ class IncidentRepositoryImpl(
                     val anon = doc.getBoolean("esAnonimo") == true
                     base.copy(
                         isSos = doc.getBoolean("esSos") ?: base.isSos,
+                        witnessCount = doc.getLong("witnessCount")?.toInt() ?: base.witnessCount,
                         reportedBy = if (anon) "Vecino Anónimo" else base.reportedBy,
                         contactPhone = if (anon) null else doc.getString("usuarioTelefono")?.takeIf { it.isNotBlank() }
                     )
