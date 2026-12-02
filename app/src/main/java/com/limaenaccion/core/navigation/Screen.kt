@@ -29,8 +29,6 @@ sealed class Screen(val route: String) {
 
     object ReportGraph : Screen("report_graph")
     object ReportTypeSelection : Screen("report_type_selection")
-    object ReportCamera : Screen("report_camera")
-    object ReportPhotoPreview : Screen("report_photo_preview")
     object ReportDetails : Screen("report_details")
     object ReportSuccess : Screen("report_success")
 

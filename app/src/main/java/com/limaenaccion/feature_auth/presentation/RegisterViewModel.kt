@@ -40,10 +40,6 @@ import java.util.UUID
 
 private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
-// Listas oficiales de distritos de Lima Metropolitana y vecindarios (compatibilidad)
-val MOCK_DISTRICTS = LimaLocations.ALL_DISTRICT_NAMES
-val MOCK_NEIGHBORHOODS = LimaLocations.getNeighborhoods("San Juan de Lurigancho")
-
 data class RegisterUiState(
     // Paso 1: Datos Personales
     val fullName: String = "",

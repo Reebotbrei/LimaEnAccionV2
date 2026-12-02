@@ -123,20 +123,17 @@ class ReportViewModel @JvmOverloads constructor(
     }
 
     fun onPhotoCaptured(bitmap: Bitmap?) {
-        if (bitmap != null) {
-            val bytes = ImageCompressor.compressBitmap(bitmap)
-            val base64 = ImageCompressor.toBase64String(bitmap)
-            val sizeMb = ImageCompressor.calculateSizeMb(bytes)
-            _uiState.value = _uiState.value.copy(
-                photoTaken = true,
-                photoBitmap = bitmap,
-                photoBase64 = base64,
-                photoSizeMb = sizeMb,
-                hasDraftSaved = true
-            )
-        } else {
-            _uiState.value = _uiState.value.copy(photoTaken = true, hasDraftSaved = true)
-        }
+        if (bitmap == null) return
+        val bytes = ImageCompressor.compressBitmap(bitmap)
+        val base64 = ImageCompressor.toBase64String(bitmap)
+        val sizeMb = ImageCompressor.calculateSizeMb(bytes)
+        _uiState.value = _uiState.value.copy(
+            photoTaken = true,
+            photoBitmap = bitmap,
+            photoBase64 = base64,
+            photoSizeMb = sizeMb,
+            hasDraftSaved = true
+        )
     }
 
     fun onRetakePhoto() {

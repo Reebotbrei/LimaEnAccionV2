@@ -30,8 +30,6 @@ import com.limaenaccion.feature_profile.presentation.AddAuxiliaryContactScreen
 import com.limaenaccion.feature_sos.presentation.SosActivationScreen
 import com.limaenaccion.feature_sos.presentation.SosActiveScreen
 
-import com.limaenaccion.feature_reports.presentation.CameraSimulationScreen
-import com.limaenaccion.feature_reports.presentation.PhotoPreviewScreen
 import com.limaenaccion.feature_reports.presentation.ReportDetailsScreen
 import com.limaenaccion.feature_reports.presentation.ReportSuccessScreen
 import com.limaenaccion.feature_reports.presentation.ReportTypeScreen
@@ -260,34 +258,12 @@ fun NavGraph(
                 )
             }
 
-            composable(Screen.ReportCamera.route) { backStackEntry ->
-                val parentEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.ReportGraph.route) }
-                val reportViewModel: ReportViewModel = viewModel(parentEntry)
-                CameraSimulationScreen(
-                    viewModel = reportViewModel,
-                    onClose = { navController.popBackStack() },
-                    onPhotoCaptured = { navController.navigate(Screen.ReportPhotoPreview.route) }
-                )
-            }
-
-            composable(Screen.ReportPhotoPreview.route) { backStackEntry ->
-                val parentEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.ReportGraph.route) }
-                val reportViewModel: ReportViewModel = viewModel(parentEntry)
-                PhotoPreviewScreen(
-                    viewModel = reportViewModel,
-                    onNavigateBack = { navController.popBackStack(Screen.ReportDetails.route, false) },
-                    onRetake = { navController.popBackStack(Screen.ReportCamera.route, false) },
-                    onAccept = { navController.popBackStack(Screen.ReportDetails.route, false) }
-                )
-            }
-
             composable(Screen.ReportDetails.route) { backStackEntry ->
                 val parentEntry = remember(backStackEntry) { navController.getBackStackEntry(Screen.ReportGraph.route) }
                 val reportViewModel: ReportViewModel = viewModel(parentEntry)
                 ReportDetailsScreen(
                     viewModel = reportViewModel,
                     onNavigateBack = { navController.popBackStack() },
-                    onTakePhoto = { /* La cámara se abre directamente desde la vista */ },
                     onPublished = { navController.navigate(Screen.ReportSuccess.route) }
                 )
             }

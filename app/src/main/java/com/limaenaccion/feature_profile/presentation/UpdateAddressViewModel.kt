@@ -64,7 +64,12 @@ class UpdateAddressViewModel @JvmOverloads constructor(
         }
     }
 
-    fun onDistrictChange(value: String) { _uiState.value = _uiState.value.copy(newDistrict = value) }
+    fun onDistrictChange(value: String) {
+        val neighborhoods = com.limaenaccion.core.util.LimaLocations.getNeighborhoods(value)
+        val currentNeighborhood = _uiState.value.newNeighborhood
+        val validNeighborhood = if (currentNeighborhood in neighborhoods) currentNeighborhood else neighborhoods.firstOrNull().orEmpty()
+        _uiState.value = _uiState.value.copy(newDistrict = value, newNeighborhood = validNeighborhood)
+    }
     fun onNeighborhoodChange(value: String) { _uiState.value = _uiState.value.copy(newNeighborhood = value) }
 
     fun onSaveClicked() {

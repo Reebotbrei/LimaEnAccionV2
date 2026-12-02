@@ -26,8 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.limaenaccion.core.ui.components.DropdownField
 import com.limaenaccion.core.ui.components.PrimaryButton
-import com.limaenaccion.feature_auth.presentation.MOCK_DISTRICTS
-import com.limaenaccion.feature_auth.presentation.MOCK_NEIGHBORHOODS
+import com.limaenaccion.core.util.LimaLocations
 
 @Composable
 fun UpdateAddressScreen(
@@ -72,12 +71,24 @@ fun UpdateAddressScreen(
             Spacer(modifier = Modifier.height(20.dp))
             Text("Nuevo Distrito", style = MaterialTheme.typography.labelSmall)
             Spacer(modifier = Modifier.height(4.dp))
-            DropdownField(icon = Icons.Filled.Map, selectedValue = uiState.newDistrict, placeholder = "Selecciona tu distrito", options = MOCK_DISTRICTS, onOptionSelected = viewModel::onDistrictChange)
+            DropdownField(
+                icon = Icons.Filled.Map,
+                selectedValue = uiState.newDistrict,
+                placeholder = "Selecciona tu distrito",
+                options = LimaLocations.ALL_DISTRICT_NAMES,
+                onOptionSelected = viewModel::onDistrictChange
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
             Text("Nuevo Vecindario", style = MaterialTheme.typography.labelSmall)
             Spacer(modifier = Modifier.height(4.dp))
-            DropdownField(icon = Icons.Filled.Home, selectedValue = uiState.newNeighborhood, placeholder = "Selecciona tu vecindario", options = MOCK_NEIGHBORHOODS, onOptionSelected = viewModel::onNeighborhoodChange)
+            DropdownField(
+                icon = Icons.Filled.Home,
+                selectedValue = uiState.newNeighborhood,
+                placeholder = "Selecciona tu vecindario",
+                options = LimaLocations.getNeighborhoods(uiState.newDistrict),
+                onOptionSelected = viewModel::onNeighborhoodChange
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
         }

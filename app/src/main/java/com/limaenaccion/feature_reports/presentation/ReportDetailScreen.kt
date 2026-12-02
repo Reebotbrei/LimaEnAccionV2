@@ -50,7 +50,6 @@ import com.limaenaccion.feature_reports.data.model.ReportType
 fun ReportDetailsScreen(
     viewModel: ReportViewModel,
     onNavigateBack: () -> Unit,
-    onTakePhoto: () -> Unit,
     onPublished: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
