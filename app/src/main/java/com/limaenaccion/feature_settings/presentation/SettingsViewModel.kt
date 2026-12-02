@@ -57,7 +57,7 @@ data class SettingsUiState(
     val showServerConfig: Boolean = false,
     // Información general
     val registeredZone: String = "Caja de Agua, SJL",
-    val appVersion: String = "v2.2.0",
+    val appVersion: String = "v${com.limaenaccion.BuildConfig.VERSION_NAME}",
     // Diálogos de confirmación
     val showLogoutDialog: Boolean = false,
     val showDeleteAccountDialog: Boolean = false,
