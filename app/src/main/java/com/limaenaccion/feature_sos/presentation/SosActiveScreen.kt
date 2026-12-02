@@ -16,9 +16,13 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +49,27 @@ fun SosActiveScreen(
 
     LaunchedEffect(uiState.deactivated) {
         if (uiState.deactivated) onDeactivated()
+    }
+
+    // Alarma sonora + vibración: solo si no está en modo silencioso, ni en prueba, ni desactivado
+    val alarm = remember { SosAlarm(context.applicationContext) }
+    // También se detiene al salir de la pantalla (p. ej. al abrir el marcador para llamar al 105) y se reanuda al volver.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val override = uiState.overrideSilentMode
+    DisposableEffect(lifecycleOwner, uiState.isSilentMode, uiState.isDemoMode, uiState.deactivated, override) {
+        val shouldRing = override != null && !uiState.isSilentMode && !uiState.isDemoMode && !uiState.deactivated
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (shouldRing) alarm.start(override == true)
+                Lifecycle.Event.ON_STOP -> alarm.stop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            alarm.stop()
+        }
     }
 
     // Adaptación a Modo Silencioso (Pantalla oscura atenuada anti-delación)

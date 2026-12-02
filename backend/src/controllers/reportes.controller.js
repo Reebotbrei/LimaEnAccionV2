@@ -21,7 +21,7 @@ exports.listarReportes = async (req, res) => {
 // POST /api/v1/reportes - Registra y persiste un nuevo reporte en Firestore y disco
 exports.crearReporte = async (req, res) => {
     try {
-        const { id, tipo, titulo, descripcion, latitud, longitud, fotoUrl, esSos, usuarioId, usuarioNombre, esAnonimo } = req.body;
+        const { id, tipo, titulo, descripcion, latitud, longitud, fotoUrl, esSos, usuarioId, usuarioNombre, esAnonimo, usuarioTelefono } = req.body;
 
         if (!tipo) {
             return res.status(400).json({
@@ -48,6 +48,7 @@ exports.crearReporte = async (req, res) => {
             usuarioId: autorId,
             usuarioNombre: autorNombre,
             esAnonimo: esAnonimoBool,
+            usuarioTelefono: esAnonimoBool ? null : (usuarioTelefono || null),
             tipo: tipo.toUpperCase(),
             titulo: tituloFinal,
             descripcion: descripcion || "",

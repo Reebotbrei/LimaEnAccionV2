@@ -11,5 +11,6 @@ data class CreateReportRequest(
     val esSos: Boolean = false,
     val usuarioId: String? = null,
     val usuarioNombre: String? = null,
-    val esAnonimo: Boolean = false
+    val esAnonimo: Boolean = false,
+    val usuarioTelefono: String? = null
 )

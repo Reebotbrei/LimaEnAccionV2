@@ -12,6 +12,9 @@ import com.limaenaccion.core.data.network.model.CreateReportRequest
 import com.limaenaccion.core.data.session.SessionManager
 import com.limaenaccion.feature_reports.data.model.ReportType
 import kotlinx.coroutines.Dispatchers
+import com.limaenaccion.core.data.preferences.PreferencesRepository
+import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
@@ -19,7 +22,8 @@ class ReportRepositoryImpl(
     context: Context,
     private val apiService: ApiService = RetrofitClient.instance,
     private val reporteDao: ReporteDao = AppDatabase.getInstance(context).reporteDao(),
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val prefs: PreferencesRepository = PreferencesRepositoryImpl(context)
 ) : ReportRepository {
 
     override suspend fun publishReport(
@@ -36,12 +40,19 @@ class ReportRepositoryImpl(
         val doceHorasMs = 12 * 60 * 60 * 1000L
         val venceEn = ahora + doceHorasMs
         val reporteIdFinal = "rep_$ahora"
+        com.limaenaccion.core.util.OwnIncidentRegistry.add(reporteIdFinal)
 
         val currentUser = SessionManager.currentUser.value
         val isAnon = isAnonymous
         val userEmail = if (isAnon) "anonimo@limaenaccion.pe" else (currentUser?.correo?.takeIf { it.isNotBlank() } ?: "vecino.lima@gmail.com")
         val realName = currentUser?.nombreCompleto?.takeIf { it.isNotBlank() } ?: "Vecino Ciudadano"
         val userName = if (isAnon) "Vecino Anónimo" else realName
+
+        // Teléfono público solo si el usuario lo permite (Ajustes) y el reporte no es anónimo
+        val publicPhone: String? = if (isAnon) null else {
+            val visible = try { prefs.phoneVisible.first() } catch (_: Exception) { false }
+            if (visible) currentUser?.telefono?.takeIf { it.isNotBlank() } else null
+        }
 
         // 1. Persistencia NoSQL en tiempo real en Firebase Cloud Firestore
         try {
@@ -50,6 +61,7 @@ class ReportRepositoryImpl(
                 "usuarioId" to userEmail,
                 "usuarioNombre" to userName,
                 "esAnonimo" to isAnon,
+                "usuarioTelefono" to (publicPhone ?: ""),
                 "tipo" to tipoStr,
                 "titulo" to title,
                 "descripcion" to description,
@@ -84,7 +96,8 @@ class ReportRepositoryImpl(
                 esSos = false,
                 usuarioId = userEmail,
                 usuarioNombre = userName,
-                esAnonimo = isAnon
+                esAnonimo = isAnon,
+                usuarioTelefono = publicPhone
             )
             apiService.createReport(request)
             Log.d("LIMA_BACKEND", "✅ [BACKEND NODE.JS] Reporte persistido en API Service: $reporteIdFinal (Autor: $userEmail)")

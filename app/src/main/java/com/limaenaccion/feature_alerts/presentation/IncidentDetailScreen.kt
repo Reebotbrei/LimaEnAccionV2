@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -112,6 +113,10 @@ fun IncidentDetailScreen(
                         InfoRow(Icons.Filled.LocationOn, incident.location)
                         Spacer(modifier = Modifier.height(4.dp))
                         InfoRow(Icons.Filled.Person, "Reportado por ${incident.reportedBy}")
+                        incident.contactPhone?.let { phone ->
+                            Spacer(modifier = Modifier.height(4.dp))
+                            InfoRow(Icons.Filled.Phone, "Contacto: $phone")
+                        }
 
                         Spacer(modifier = Modifier.height(16.dp))
                         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {

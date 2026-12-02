@@ -78,8 +78,9 @@ class IncidentRepositoryImpl(
     }
 
     private fun calcularDistanciaMetros(lat: Double, lng: Double): Int {
-        val dist = ((Math.abs(lat - (-12.019542)) + Math.abs(lng - (-77.014231))) * 10000).toInt()
-        return (dist % 750) + 60
+        // Distancia real al GPS del usuario; si aún no hay lectura, al punto de referencia histórico (SJL)
+        val (refLat, refLng) = com.limaenaccion.core.util.DeviceLocationProvider.lastKnownLatLng ?: (-12.019542 to -77.014231)
+        return com.limaenaccion.core.util.DeviceLocationProvider.distanceMeters(refLat, refLng, lat, lng)
     }
 
     private fun entityToIncident(entity: ReporteEntity): Incident {
@@ -113,7 +114,8 @@ class IncidentRepositoryImpl(
             falseReportsCount = 0,
             latitude = entity.latitud,
             longitude = entity.longitud,
-            timestamp = entity.creadoEn
+            timestamp = entity.creadoEn,
+            isSos = entity.esSos
         )
     }
 
@@ -245,7 +247,9 @@ class IncidentRepositoryImpl(
                                 falseReportsCount = falseReportsCount,
                                 latitude = latitud,
                                 longitude = longitud,
-                                timestamp = creadoEn
+                                timestamp = creadoEn,
+                                isSos = esSos,
+                                contactPhone = if (esAnonimo) null else doc.getString("usuarioTelefono")?.takeIf { it.isNotBlank() }
                             )
                             realIncidents.add(incident)
                         } catch (e: Exception) {
@@ -362,7 +366,21 @@ class IncidentRepositoryImpl(
         // 1. Buscar en SQLite local
         val local = reporteDao.obtenerPorId(id)
         if (local != null) {
-            return@withContext entityToIncident(local)
+            val base = entityToIncident(local)
+            // Room no guarda teléfono público ni autoría anónima: se completan desde Firestore si hay red
+            return@withContext try {
+                val doc = firestore.collection("reportes").document(id).get().await()
+                if (doc.exists()) {
+                    val anon = doc.getBoolean("esAnonimo") == true
+                    base.copy(
+                        isSos = doc.getBoolean("esSos") ?: base.isSos,
+                        reportedBy = if (anon) "Vecino Anónimo" else base.reportedBy,
+                        contactPhone = if (anon) null else doc.getString("usuarioTelefono")?.takeIf { it.isNotBlank() }
+                    )
+                } else base
+            } catch (e: Exception) {
+                base
+            }
         }
 
         // 2. Buscar en Firebase Firestore
@@ -402,7 +420,10 @@ class IncidentRepositoryImpl(
                     isVerifiedByAuthority = false,
                     latitude = latitud,
                     longitude = longitud,
-                    timestamp = creadoEn
+                    timestamp = creadoEn,
+                    isSos = doc.getBoolean("esSos") ?: false,
+                    contactPhone = if (doc.getBoolean("esAnonimo") == true) null
+                        else doc.getString("usuarioTelefono")?.takeIf { it.isNotBlank() }
                 )
             }
         } catch (e: Exception) {

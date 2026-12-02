@@ -7,7 +7,15 @@ enum class IncidentType(val label: String) {
     MEDICO("Médico"),
     ACCIDENTE("Accidente"),
     VANDALISMO("Vandalismo"),
-    EMERGENCIA_MEDICA("Emergencia Médica")
+    EMERGENCIA_MEDICA("Emergencia Médica");
+
+    /** Clave usada por el filtro de Ajustes (que usa "SOSPECHOSO" y no distingue MEDICO de EMERGENCIA_MEDICA). */
+    val filterKey: String
+        get() = when (this) {
+            ACTIVIDAD_INUSUAL -> "SOSPECHOSO"
+            MEDICO -> "EMERGENCIA_MEDICA"
+            else -> name
+        }
 }
 
 enum class IncidentStatus(val label: String, val iconEmoji: String) {
@@ -40,5 +48,8 @@ data class Incident(
     val falseReportsCount: Int = 0,
     val latitude: Double = -12.019542,
     val longitude: Double = -77.014231,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val isSos: Boolean = false,
+    /** Teléfono del autor; solo presente si el autor activó "Visibilidad del teléfono" y no es anónimo. */
+    val contactPhone: String? = null
 )

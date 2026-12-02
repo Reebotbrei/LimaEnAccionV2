@@ -36,6 +36,8 @@ data class SosActiveUiState(
     val deactivated: Boolean = false,
     val isSilentMode: Boolean = SosSessionConfig.isSilentMode,
     val isDemoMode: Boolean = SosSessionConfig.isDemoMode,
+    /** null hasta cargar la preferencia: la alarma no arranca antes para no sonar al máximo por error. */
+    val overrideSilentMode: Boolean? = null,
     val latitude: Double = DeviceLocationProvider.DEFAULT_LIMA_LAT,
     val longitude: Double = DeviceLocationProvider.DEFAULT_LIMA_LNG,
     val addressDesc: String = "Detectando ubicación GPS en tiempo real...",
@@ -66,6 +68,13 @@ class SosActiveViewModel @JvmOverloads constructor(
             } catch (_: Exception) {
                 1000
             }
+
+            val overrideSilent = try {
+                preferencesRepository.overrideSilentModeForSos.first()
+            } catch (_: Exception) {
+                true
+            }
+            _uiState.value = _uiState.value.copy(overrideSilentMode = overrideSilent)
 
             // Observar contactos guardados en Room
             contactoDao.obtenerTodos().collect { contactsList ->
@@ -112,14 +121,16 @@ class SosActiveViewModel @JvmOverloads constructor(
                 delay(800)
                 _uiState.value = _uiState.value.copy(deliveryState = SosDeliveryState.CONTACTOS_NOTIFICADOS)
             } else {
+                val sosId = "sos_${System.currentTimeMillis()}"
+                com.limaenaccion.core.util.OwnIncidentRegistry.add(sosId)
+                val currentUser = SessionManager.currentUser.value
+                val userEmail = currentUser?.correo ?: "vecino_sos@limaenaccion.pe"
+                val userName = currentUser?.nombreCompleto ?: "Ciudadano en Alerta"
+
                 // 1. Transmitir en vivo a Firebase Cloud Firestore
                 try {
                     withContext(Dispatchers.IO) {
                         val firestore = FirebaseFirestore.getInstance()
-                        val sosId = "sos_${System.currentTimeMillis()}"
-                        val currentUser = SessionManager.currentUser.value
-                        val userEmail = currentUser?.correo ?: "vecino_sos@limaenaccion.pe"
-                        val userName = currentUser?.nombreCompleto ?: "Ciudadano en Alerta"
 
                         val reportDoc = hashMapOf(
                             "id" to sosId,
@@ -148,17 +159,21 @@ class SosActiveViewModel @JvmOverloads constructor(
                     Log.w("SOS_VM", "Aviso Firestore SOS: ${e.message}")
                 }
 
-                // 2. Transmisión al Backend Node.js en Azure
+                // 2. Transmisión al Backend Node.js en Azure (mismo sosId para evitar duplicados y auto-notificación)
                 try {
                     withContext(Dispatchers.IO) {
                         apiService.createReport(
                             CreateReportRequest(
+                                id = sosId,
                                 tipo = "SOS",
                                 titulo = "ALERTA SOS DE EMERGENCIA",
                                 descripcion = "Alerta SOS emitida por ciudadano en peligro en ${loc.address}",
                                 latitud = loc.latitude,
                                 longitud = loc.longitude,
-                                esSos = true
+                                esSos = true,
+                                usuarioId = userEmail,
+                                usuarioNombre = userName,
+                                esAnonimo = false
                             )
                         )
                     }

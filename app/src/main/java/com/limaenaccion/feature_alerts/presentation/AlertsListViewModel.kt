@@ -108,7 +108,7 @@ class AlertsListViewModel @JvmOverloads constructor(
                 val typeFiltered = cachedAllIncidents
                     .deduplicar()
                     .filter { incident ->
-                        allowedTypes.isEmpty() || allowedTypes.contains(incident.type.name)
+                        allowedTypes.isEmpty() || allowedTypes.contains(incident.type.filterKey)
                     }
 
                 // Filtrar y ordenar según la pestaña activa: los últimos reportes siempre salen arriba

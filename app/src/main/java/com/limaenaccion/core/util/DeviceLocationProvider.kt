@@ -35,6 +35,20 @@ object DeviceLocationProvider {
     const val DEFAULT_LIMA_LAT = -12.046374
     const val DEFAULT_LIMA_LNG = -77.042793
 
+    /** Última posición GPS real obtenida en esta sesión (null si aún no hay). */
+    @Volatile
+    var lastKnownLatLng: Pair<Double, Double>? = null
+
+    /** Distancia en metros entre dos puntos (fórmula de haversine). */
+    fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Int {
+        val r = 6371000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        return (r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toInt()
+    }
+
     fun hasLocationPermission(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_FINE_LOCATION
@@ -106,6 +120,7 @@ object DeviceLocationProvider {
             val lat = foundLocation.latitude
             val lng = foundLocation.longitude
             val address = reverseGeocode(context, lat, lng)
+            lastKnownLatLng = lat to lng
             return@withContext DeviceLocationResult(
                 latitude = lat,
                 longitude = lng,

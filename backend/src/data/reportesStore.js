@@ -52,10 +52,14 @@ function reporteToFirestoreFields(r) {
     }
     if (r.estado) fields.estado = { stringValue: String(r.estado) };
     fields.esSos = { booleanValue: Boolean(r.esSos) };
-    fields.creadoEn = { integerValue: String(Date.now()) };
-    fields.venceEn = { integerValue: String(Date.now() + 12 * 3600000) };
-    fields.witnessCount = { integerValue: "1" };
-    fields.commentsCount = { integerValue: "0" };
+    fields.esAnonimo = { booleanValue: Boolean(r.esAnonimo) };
+    fields.usuarioTelefono = { stringValue: r.esAnonimo ? '' : String(r.usuarioTelefono || '') };
+    // Conservar la fecha original (no re-estampar). witnessCount/falseReportsCount/commentsCount NO se
+    // envían: los gestiona la app y un PATCH sin máscara los reiniciaría.
+    const creado = r.creadoEn ? Date.parse(r.creadoEn) : NaN;
+    const vence = r.venceEn ? Date.parse(r.venceEn) : NaN;
+    fields.creadoEn = { integerValue: String(Number.isNaN(creado) ? Date.now() : creado) };
+    fields.venceEn = { integerValue: String(Number.isNaN(vence) ? Date.now() + 12 * 3600000 : vence) };
     return fields;
 }
 
@@ -140,8 +144,11 @@ module.exports = {
         // 2. Sincronizar en Firebase Firestore mediante UPSERT (PATCH)
         try {
             const docId = nuevoReporte.id || `rep_${Date.now()}`;
-            const url = `${FIRESTORE_BASE_URL}/${encodeURIComponent(docId)}?key=${FIRESTORE_API_KEY}`;
-            const body = { fields: reporteToFirestoreFields(nuevoReporte) };
+            const fields = reporteToFirestoreFields(nuevoReporte);
+            // updateMask: solo toca los campos enviados; conserva witnessCount, falseReportsCount, etc.
+            const mask = Object.keys(fields).map(k => `&updateMask.fieldPaths=${encodeURIComponent(k)}`).join('');
+            const url = `${FIRESTORE_BASE_URL}/${encodeURIComponent(docId)}?key=${FIRESTORE_API_KEY}${mask}`;
+            const body = { fields };
 
             const res = await fetch(url, {
                 method: 'PATCH',

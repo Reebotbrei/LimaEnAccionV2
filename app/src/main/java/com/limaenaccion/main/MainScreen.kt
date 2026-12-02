@@ -51,6 +51,8 @@ fun MainScreen(
     onLogout: () -> Unit
 ) {
     val innerNavController = rememberNavController()
+    // Activa las notificaciones locales de incidentes mientras el usuario está dentro de la app
+    androidx.lifecycle.viewmodel.compose.viewModel<IncidentNotificationViewModel>()
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
