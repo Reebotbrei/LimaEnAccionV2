@@ -18,6 +18,9 @@ import com.limaenaccion.core.util.DeviceLocationProvider
 import com.limaenaccion.feature_sos.domain.model.SosDeliveryState
 import com.limaenaccion.feature_sos.domain.model.SosSessionConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +28,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SosActiveUiState(
@@ -56,6 +58,10 @@ class SosActiveViewModel @JvmOverloads constructor(
 
     private val _uiState = MutableStateFlow(SosActiveUiState())
     val uiState: StateFlow<SosActiveUiState> = _uiState.asStateFlow()
+
+    /** ID único por sesión de SOS: se reutiliza en reintentos para no duplicar documentos al reconectar. */
+    private val sosId: String = "sos_${System.currentTimeMillis()}"
+    private var dispatchJob: Job? = null
 
     init {
         loadSosConfigAndContacts()
@@ -96,7 +102,8 @@ class SosActiveViewModel @JvmOverloads constructor(
     }
 
     fun startDispatchFlow() {
-        viewModelScope.launch {
+        dispatchJob?.cancel()
+        dispatchJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 deliveryState = SosDeliveryState.PREPARANDO,
                 errorMessage = null
@@ -120,75 +127,76 @@ class SosActiveViewModel @JvmOverloads constructor(
                 delay(1200)
                 _uiState.value = _uiState.value.copy(deliveryState = SosDeliveryState.RECIBIDA_SISTEMA)
             } else {
-                var firestoreOk = false
-                var backendOk = false
-                val sosId = "sos_${System.currentTimeMillis()}"
                 com.limaenaccion.core.util.OwnIncidentRegistry.add(sosId)
                 val currentUser = SessionManager.currentUser.value
                 val userEmail = currentUser?.correo ?: "vecino_sos@limaenaccion.pe"
                 val userName = currentUser?.nombreCompleto ?: "Ciudadano en Alerta"
 
-                // 1. Transmitir en vivo a Firebase Cloud Firestore
-                try {
-                    withContext(Dispatchers.IO) {
-                        val firestore = FirebaseFirestore.getInstance()
-
-                        val reportDoc = hashMapOf(
-                            "id" to sosId,
-                            "usuarioId" to userEmail,
-                            "usuarioNombre" to userName,
-                            "esAnonimo" to false,
-                            "tipo" to "SOS",
-                            "titulo" to "ALERTA SOS DE EMERGENCIA",
-                            "descripcion" to "Alerta SOS emitida por ciudadano en peligro en ${loc.address}",
-                            "latitud" to loc.latitude,
-                            "longitud" to loc.longitude,
-                            "fotoUrl" to "",
-                            "fotoBase64" to "",
-                            "creadoEn" to System.currentTimeMillis(),
-                            "venceEn" to (System.currentTimeMillis() + 6 * 3600000L),
-                            "estado" to "REPORTADO",
-                            "esSos" to true,
-                            "witnessCount" to 1,
-                            "falseReportsCount" to 0,
-                            "commentsCount" to 0
-                        )
-                        val sent = withTimeoutOrNull(5_000L) {
-                            firestore.collection("reportes").document(sosId).set(reportDoc).await()
-                            true
-                        } == true
-                        if (sent) {
-                            firestoreOk = true
-                            Log.d("SOS_VM", "✅ [FIRESTORE] Alerta SOS transmitida en vivo con GPS real: ${loc.latitude}, ${loc.longitude}")
-                        } else {
-                            Log.w("SOS_VM", "Timeout Firestore SOS: sin confirmación del servidor en 5s")
+                // Envío en paralelo a Firestore y Backend con el mismo sosId (reduce espera sin red y evita duplicados)
+                val (firestoreOk, backendOk) = coroutineScope {
+                    val firestoreDeferred = async(Dispatchers.IO) {
+                        try {
+                            val firestore = FirebaseFirestore.getInstance()
+                            val reportDoc = hashMapOf(
+                                "id" to sosId,
+                                "usuarioId" to userEmail,
+                                "usuarioNombre" to userName,
+                                "esAnonimo" to false,
+                                "tipo" to "SOS",
+                                "titulo" to "ALERTA SOS DE EMERGENCIA",
+                                "descripcion" to "Alerta SOS emitida por ciudadano en peligro en ${loc.address}",
+                                "latitud" to loc.latitude,
+                                "longitud" to loc.longitude,
+                                "fotoUrl" to "",
+                                "fotoBase64" to "",
+                                "creadoEn" to System.currentTimeMillis(),
+                                "venceEn" to (System.currentTimeMillis() + 6 * 3600000L),
+                                "estado" to "REPORTADO",
+                                "esSos" to true,
+                                "witnessCount" to 1,
+                                "falseReportsCount" to 0,
+                                "commentsCount" to 0
+                            )
+                            val sent = withTimeoutOrNull(5_000L) {
+                                firestore.collection("reportes").document(sosId).set(reportDoc).await()
+                                true
+                            } == true
+                            if (sent) {
+                                Log.d("SOS_VM", "✅ [FIRESTORE] Alerta SOS transmitida en vivo con GPS real: ${loc.latitude}, ${loc.longitude}")
+                            } else {
+                                Log.w("SOS_VM", "Timeout Firestore SOS: sin confirmación del servidor en 5s")
+                            }
+                            sent
+                        } catch (e: Exception) {
+                            Log.w("SOS_VM", "Aviso Firestore SOS: ${e.message}")
+                            false
                         }
                     }
-                } catch (e: Exception) {
-                    Log.w("SOS_VM", "Aviso Firestore SOS: ${e.message}")
-                }
 
-                // 2. Transmisión al Backend Node.js en Azure (mismo sosId para evitar duplicados y auto-notificación)
-                try {
-                    withContext(Dispatchers.IO) {
-                        apiService.createReport(
-                            CreateReportRequest(
-                                id = sosId,
-                                tipo = "SOS",
-                                titulo = "ALERTA SOS DE EMERGENCIA",
-                                descripcion = "Alerta SOS emitida por ciudadano en peligro en ${loc.address}",
-                                latitud = loc.latitude,
-                                longitud = loc.longitude,
-                                esSos = true,
-                                usuarioId = userEmail,
-                                usuarioNombre = userName,
-                                esAnonimo = false
+                    val backendDeferred = async(Dispatchers.IO) {
+                        try {
+                            apiService.createReport(
+                                CreateReportRequest(
+                                    id = sosId,
+                                    tipo = "SOS",
+                                    titulo = "ALERTA SOS DE EMERGENCIA",
+                                    descripcion = "Alerta SOS emitida por ciudadano en peligro en ${loc.address}",
+                                    latitud = loc.latitude,
+                                    longitud = loc.longitude,
+                                    esSos = true,
+                                    usuarioId = userEmail,
+                                    usuarioNombre = userName,
+                                    esAnonimo = false
+                                )
                             )
-                        )
+                            true
+                        } catch (e: Exception) {
+                            Log.w("SOS_VM", "Aviso backend SOS: ${e.message}")
+                            false
+                        }
                     }
-                    backendOk = true
-                } catch (e: Exception) {
-                    Log.w("SOS_VM", "Aviso backend SOS: ${e.message}")
+
+                    firestoreDeferred.await() to backendDeferred.await()
                 }
 
                 // Estado honesto: la alerta cuenta como registrada si llegó a la red vecinal (Firestore) o al
@@ -198,7 +206,7 @@ class SosActiveViewModel @JvmOverloads constructor(
                 } else {
                     _uiState.value.copy(
                         deliveryState = SosDeliveryState.ERROR_ENVIO,
-                        errorMessage = "Sin conexión de red: la alerta no salió del teléfono. Llama o envía el SMS ahora."
+                        errorMessage = "Sin confirmación del servidor; se enviará al recuperar señal. Llama o envía el SMS ahora."
                     )
                 }
             }
@@ -221,6 +229,7 @@ class SosActiveViewModel @JvmOverloads constructor(
     }
 
     fun onDeactivateClicked() {
+        dispatchJob?.cancel()
         SosSessionConfig.reset()
         _uiState.value = _uiState.value.copy(deactivated = true)
     }

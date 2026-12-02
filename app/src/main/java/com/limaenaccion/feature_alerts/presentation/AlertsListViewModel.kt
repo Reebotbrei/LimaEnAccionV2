@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.limaenaccion.core.data.preferences.PreferencesRepository
 import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
 import com.limaenaccion.core.util.UiState
+import com.limaenaccion.core.util.WitnessedRegistry
 import com.limaenaccion.feature_alerts.data.model.Incident
 import com.limaenaccion.feature_alerts.data.model.IncidentStatus
 import com.limaenaccion.feature_alerts.data.repository.IncidentRepository
@@ -33,8 +34,7 @@ class AlertsListViewModel @JvmOverloads constructor(
     private val _selectedTab = MutableStateFlow(AlertFeedTab.CERCA_DE_TI)
     val selectedTab: StateFlow<AlertFeedTab> = _selectedTab.asStateFlow()
 
-    private val _witnessedIncidentIds = MutableStateFlow<Set<String>>(emptySet())
-    val witnessedIncidentIds: StateFlow<Set<String>> = _witnessedIncidentIds.asStateFlow()
+    val witnessedIncidentIds: StateFlow<Set<String>> = WitnessedRegistry.ids
 
     private val _falsehoodReportedIds = MutableStateFlow<Set<String>>(emptySet())
     val falsehoodReportedIds: StateFlow<Set<String>> = _falsehoodReportedIds.asStateFlow()
@@ -62,17 +62,12 @@ class AlertsListViewModel @JvmOverloads constructor(
     }
 
     fun onToggleWitness(incidentId: String) {
-        val current = _witnessedIncidentIds.value.toMutableSet()
-        val alreadyWitnessed = current.contains(incidentId)
-        if (alreadyWitnessed) {
-            current.remove(incidentId)
-        } else {
-            current.add(incidentId)
-        }
-        _witnessedIncidentIds.value = current
+        val alreadyWitnessed = WitnessedRegistry.contains(incidentId)
+        WitnessedRegistry.setWitnessed(incidentId, !alreadyWitnessed)
 
         viewModelScope.launch {
-            repository.toggleWitness(incidentId, alreadyWitnessed)
+            val result = repository.toggleWitness(incidentId, alreadyWitnessed)
+            if (result.isFailure) WitnessedRegistry.setWitnessed(incidentId, alreadyWitnessed)
         }
     }
 

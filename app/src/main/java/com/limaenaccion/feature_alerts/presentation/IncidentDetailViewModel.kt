@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.limaenaccion.core.util.UiState
+import com.limaenaccion.core.util.WitnessedRegistry
 import com.limaenaccion.feature_alerts.data.model.Incident
 import com.limaenaccion.feature_alerts.data.repository.IncidentRepository
 import com.limaenaccion.feature_alerts.data.repository.IncidentRepositoryImpl
@@ -30,6 +31,7 @@ class IncidentDetailViewModel @JvmOverloads constructor(
         val incidentId: String? = savedStateHandle["incidentId"]
         viewModelScope.launch {
             val incident = incidentId?.let { repository.getIncidentById(it) }
+                ?.let { it.copy(hasWitnessed = WitnessedRegistry.contains(it.id)) }
             _uiState.value = if (incident != null) UiState.Success(incident) else UiState.Error("No se encontró el incidente")
         }
     }
@@ -37,15 +39,19 @@ class IncidentDetailViewModel @JvmOverloads constructor(
     /** "Yo también lo vi": suma/resta un testigo en Firestore y actualiza la vista al instante. */
     fun onToggleWitness() {
         val current = (_uiState.value as? UiState.Success)?.data ?: return
-        val wasWitnessed = current.hasWitnessed
+        val wasWitnessed = WitnessedRegistry.contains(current.id) || current.hasWitnessed
         val updated = current.copy(
             hasWitnessed = !wasWitnessed,
             witnessCount = (current.witnessCount + if (wasWitnessed) -1 else 1).coerceAtLeast(0)
         )
+        WitnessedRegistry.setWitnessed(current.id, !wasWitnessed)
         _uiState.value = UiState.Success(updated)
         viewModelScope.launch {
             val result = repository.toggleWitness(current.id, wasWitnessed)
-            if (result.isFailure) _uiState.value = UiState.Success(current) // revertir si falló
+            if (result.isFailure) {
+                WitnessedRegistry.setWitnessed(current.id, wasWitnessed)
+                _uiState.value = UiState.Success(current) // revertir si falló
+            }
         }
     }
 }
