@@ -12,11 +12,15 @@ import com.limaenaccion.core.data.network.model.CreateReportRequest
 import com.limaenaccion.core.data.session.SessionManager
 import com.limaenaccion.feature_reports.data.model.ReportType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import com.limaenaccion.core.data.preferences.PreferencesRepository
 import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 class ReportRepositoryImpl(
     context: Context,
@@ -33,13 +37,14 @@ class ReportRepositoryImpl(
         latitude: Double,
         longitude: Double,
         photoBase64: String?,
-        isAnonymous: Boolean
+        isAnonymous: Boolean,
+        reportId: String?
     ): Result<String> = withContext(Dispatchers.IO) {
         val tipoStr = type.name
         val ahora = System.currentTimeMillis()
         val doceHorasMs = 12 * 60 * 60 * 1000L
         val venceEn = ahora + doceHorasMs
-        val reporteIdFinal = "rep_$ahora"
+        val reporteIdFinal = reportId?.takeIf { it.isNotBlank() } ?: "rep_$ahora"
         com.limaenaccion.core.util.OwnIncidentRegistry.add(reporteIdFinal)
 
         val currentUser = SessionManager.currentUser.value
@@ -54,58 +59,83 @@ class ReportRepositoryImpl(
             if (visible) currentUser?.telefono?.takeIf { it.isNotBlank() } else null
         }
 
-        // 1. Persistencia NoSQL en tiempo real en Firebase Cloud Firestore
-        try {
-            val reportDoc = hashMapOf(
-                "id" to reporteIdFinal,
-                "usuarioId" to userEmail,
-                "usuarioNombre" to userName,
-                "esAnonimo" to isAnon,
-                "usuarioTelefono" to (publicPhone ?: ""),
-                "tipo" to tipoStr,
-                "titulo" to title,
-                "descripcion" to description,
-                "latitud" to latitude,
-                "longitud" to longitude,
-                "fotoUrl" to (photoBase64 ?: ""),
-                "fotoBase64" to (photoBase64 ?: ""),
-                "creadoEn" to ahora,
-                "venceEn" to venceEn,
-                "estado" to "REPORTADO",
-                "esSos" to false,
-                "witnessCount" to 0,
-                "falseReportsCount" to 0,
-                "commentsCount" to 0
-            )
-            firestore.collection("reportes").document(reporteIdFinal).set(reportDoc).await()
-            Log.d("LIMA_FIRESTORE", "✅ [FIREBASE FIRESTORE] Reporte transmitido en vivo: $reporteIdFinal ($title) por $userEmail")
-        } catch (e: Exception) {
-            Log.w("LIMA_FIRESTORE", "⚠️ [FIREBASE FIRESTORE] Error al transmitir a Firestore (${e.message}). Continuando con respaldos...")
+        // 1 y 2. Envío en paralelo a Firebase Cloud Firestore (con timeout) y Backend Node.js
+        val (firestoreOk, backendOk) = coroutineScope {
+            val firestoreDeferred = async(Dispatchers.IO) {
+                try {
+                    val reportDoc = hashMapOf(
+                        "id" to reporteIdFinal,
+                        "usuarioId" to userEmail,
+                        "usuarioNombre" to userName,
+                        "esAnonimo" to isAnon,
+                        "usuarioTelefono" to (publicPhone ?: ""),
+                        "tipo" to tipoStr,
+                        "titulo" to title,
+                        "descripcion" to description,
+                        "latitud" to latitude,
+                        "longitud" to longitude,
+                        "fotoUrl" to (photoBase64 ?: ""),
+                        "fotoBase64" to (photoBase64 ?: ""),
+                        "creadoEn" to ahora,
+                        "venceEn" to venceEn,
+                        "estado" to "REPORTADO",
+                        "esSos" to false,
+                        "witnessCount" to 0,
+                        "falseReportsCount" to 0,
+                        "commentsCount" to 0
+                    )
+                    val sent = withTimeoutOrNull(5_000L) {
+                        firestore.collection("reportes").document(reporteIdFinal).set(reportDoc).await()
+                        true
+                    } == true
+                    if (sent) {
+                        Log.d("LIMA_FIRESTORE", "✅ [FIREBASE FIRESTORE] Reporte transmitido en vivo: $reporteIdFinal ($title) por $userEmail")
+                    } else {
+                        Log.w("LIMA_FIRESTORE", "⚠️ [FIREBASE FIRESTORE] Timeout sin confirmación en 5s para $reporteIdFinal")
+                    }
+                    sent
+                } catch (e: Exception) {
+                    Log.w("LIMA_FIRESTORE", "⚠️ [FIREBASE FIRESTORE] Error al transmitir a Firestore (${e.message})")
+                    false
+                }
+            }
+
+            val backendDeferred = async(Dispatchers.IO) {
+                try {
+                    val request = CreateReportRequest(
+                        id = reporteIdFinal,
+                        tipo = tipoStr,
+                        titulo = title,
+                        descripcion = description,
+                        latitud = latitude,
+                        longitud = longitude,
+                        fotoUrl = photoBase64,
+                        esSos = false,
+                        usuarioId = userEmail,
+                        usuarioNombre = userName,
+                        esAnonimo = isAnon,
+                        usuarioTelefono = publicPhone
+                    )
+                    apiService.createReport(request)
+                    Log.d("LIMA_BACKEND", "✅ [BACKEND NODE.JS] Reporte persistido en API Service: $reporteIdFinal (Autor: $userEmail)")
+                    true
+                } catch (e: Exception) {
+                    Log.w("LIMA_BACKEND", "⚠️ [BACKEND NODE.JS] Servidor no respondió (${e.message})")
+                    false
+                }
+            }
+
+            firestoreDeferred.await() to backendDeferred.await()
         }
 
-        // 2. Persistencia remota en el Backend (Node.js por Retrofit)
-        try {
-            val request = CreateReportRequest(
-                id = reporteIdFinal,
-                tipo = tipoStr,
-                titulo = title,
-                descripcion = description,
-                latitud = latitude,
-                longitud = longitude,
-                fotoUrl = photoBase64,
-                esSos = false,
-                usuarioId = userEmail,
-                usuarioNombre = userName,
-                esAnonimo = isAnon,
-                usuarioTelefono = publicPhone
+        // Honestidad: si ni Firestore ni el backend confirmaron, no reportar como "publicado"
+        if (!firestoreOk && !backendOk) {
+            return@withContext Result.failure(
+                IOException("No se pudo confirmar la publicación con el servidor. Verifica tu conexión e intenta nuevamente.")
             )
-            apiService.createReport(request)
-            Log.d("LIMA_BACKEND", "✅ [BACKEND NODE.JS] Reporte persistido en API Service: $reporteIdFinal (Autor: $userEmail)")
-        } catch (e: Exception) {
-            Log.w("LIMA_BACKEND", "⚠️ [BACKEND NODE.JS] Servidor no respondió (${e.message}). Continuando con guardado local.")
         }
 
-        // 3. Persistencia local en SQLite con Room (US-06 Caducidad 12h)
+        // 3. Caché local en SQLite con Room (US-06 Caducidad 12h) solo tras confirmar envío remoto
         try {
             val entity = ReporteEntity(
                 id = reporteIdFinal,
@@ -122,9 +152,9 @@ class ReportRepositoryImpl(
                 estado = "REPORTADO"
             )
             reporteDao.insertar(entity)
-            Log.d("LIMA_SQLITE", "✅ [SQLITE ROOM] Reporte guardado localmente (expira en 12h): $reporteIdFinal")
+            Log.d("LIMA_SQLITE", "✅ [SQLITE ROOM] Reporte guardado en caché local (expira en 12h): $reporteIdFinal")
         } catch (e: Exception) {
-            Log.e("LIMA_SQLITE", "❌ [SQLITE ROOM] Error al persistir reporte local: ${e.message}")
+            Log.e("LIMA_SQLITE", "❌ [SQLITE ROOM] Error al persistir caché local: ${e.message}")
         }
 
         Result.success(reporteIdFinal)

@@ -10,6 +10,7 @@ interface ReportRepository {
         latitude: Double,
         longitude: Double,
         photoBase64: String?,
-        isAnonymous: Boolean = false
+        isAnonymous: Boolean = false,
+        reportId: String? = null
     ): Result<String>
 }

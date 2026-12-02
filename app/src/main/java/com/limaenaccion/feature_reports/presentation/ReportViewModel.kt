@@ -57,6 +57,9 @@ class ReportViewModel @JvmOverloads constructor(
     private val _uiState = MutableStateFlow(ReportUiState())
     val uiState: StateFlow<ReportUiState> = _uiState.asStateFlow()
 
+    /** ID reutilizado si el usuario reintenta publicar tras un fallo de red, evitando duplicados. */
+    private var draftReportId: String? = null
+
     init {
         fetchDeviceGpsLocation()
     }
@@ -159,6 +162,7 @@ class ReportViewModel @JvmOverloads constructor(
     }
 
     fun resetReport() {
+        draftReportId = null
         _uiState.value = ReportUiState()
         fetchDeviceGpsLocation()
     }
@@ -167,6 +171,7 @@ class ReportViewModel @JvmOverloads constructor(
         val state = _uiState.value
         if (!state.canPublish || state.isPublishing) return
 
+        val reportId = draftReportId ?: "rep_${System.currentTimeMillis()}".also { draftReportId = it }
         _uiState.value = state.copy(isPublishing = true, errorMessage = null)
 
         viewModelScope.launch {
@@ -189,11 +194,13 @@ class ReportViewModel @JvmOverloads constructor(
                 latitude = state.latitude,
                 longitude = state.longitude,
                 photoBase64 = state.photoBase64,
-                isAnonymous = state.isAnonymous
+                isAnonymous = state.isAnonymous,
+                reportId = reportId
             )
 
             result.fold(
                 onSuccess = {
+                    draftReportId = null
                     _uiState.value = _uiState.value.copy(
                         isPublishing = false,
                         published = true,
@@ -203,7 +210,7 @@ class ReportViewModel @JvmOverloads constructor(
                 onFailure = { error ->
                     _uiState.value = _uiState.value.copy(
                         isPublishing = false,
-                        errorMessage = error.message
+                        errorMessage = error.message ?: "No se pudo publicar el reporte. Intenta nuevamente."
                     )
                 }
             )
