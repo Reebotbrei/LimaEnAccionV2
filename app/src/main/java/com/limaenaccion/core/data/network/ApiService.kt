@@ -2,6 +2,7 @@ package com.limaenaccion.core.data.network
 
 import com.limaenaccion.core.data.network.model.AuthResponse
 import com.limaenaccion.core.data.network.model.CreateReportRequest
+import com.limaenaccion.core.data.network.model.EmergencyDirectoryResponse
 import com.limaenaccion.core.data.network.model.ForgotPasswordRequest
 import com.limaenaccion.core.data.network.model.GenericApiResponse
 import com.limaenaccion.core.data.network.model.LoginRequest
@@ -89,5 +90,10 @@ interface ApiService {
     @Headers("x-api-key: LIMA_EN_ACCION_API_KEY_2026")
     @POST("/api/v1/auth/reset-password")
     suspend fun resetPassword(@Body request: ResetPasswordRequest): GenericApiResponse
+
+    // Directorio oficial de emergencias (Perú)
+    @Headers("x-api-key: LIMA_EN_ACCION_API_KEY_2026")
+    @GET("/api/v1/emergencias/directorio")
+    suspend fun getEmergencyDirectory(): EmergencyDirectoryResponse
 
 }

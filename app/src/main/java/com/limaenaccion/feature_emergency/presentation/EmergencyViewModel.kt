@@ -9,7 +9,7 @@ import com.limaenaccion.core.util.UiState
 import com.limaenaccion.feature_emergency.data.model.EmergencyContact
 import com.limaenaccion.feature_emergency.data.model.EmergencyContactType
 import com.limaenaccion.feature_emergency.data.repository.EmergencyRepository
-import com.limaenaccion.feature_emergency.data.repository.MockEmergencyRepository
+import com.limaenaccion.feature_emergency.data.repository.EmergencyRepositoryImpl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 
 class EmergencyViewModel @JvmOverloads constructor(
     application: Application,
-    private val repository: EmergencyRepository = MockEmergencyRepository(),
+    private val repository: EmergencyRepository = EmergencyRepositoryImpl(),
     private val contactoDao: ContactoDao = AppDatabase.getInstance(application).contactoDao()
 ) : AndroidViewModel(application) {
 
