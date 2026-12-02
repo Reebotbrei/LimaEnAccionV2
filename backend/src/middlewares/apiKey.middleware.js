@@ -1,11 +1,11 @@
 const bcrypt = require('bcryptjs');
 
-// Hash de la API Key en la base de datos (clave original: "LIMA_EN_ACCION_API_KEY_2026")
+// Hash bcrypt de la API Key (configurable vía variable de entorno API_KEY_HASH o API_KEY)
 const API_KEY_HASH_BD = process.env.API_KEY_HASH || "$2b$10$KJBy5txsmtfuiehKpjOaZulvx/J0d23RoWZrHux./KWqYIXOMecpO";
 
 /*
- Intercepta las peticiones y valida la API Key con bcrypt y verificación directa.
- Permite endpoints públicos como GET /usuarios (para demostración al profesor en navegador) y OPTIONS (CORS preflight).
+ Intercepta las peticiones y valida la API Key mediante hash bcrypt (o env API_KEY).
+ Permite endpoints públicos como GET /usuarios y OPTIONS (CORS preflight).
  */
 async function validarApiKey(req, res, next) {
     // Permitir preflight CORS y visualización pública de usuarios y reportes para revisión en navegador
@@ -23,7 +23,7 @@ async function validarApiKey(req, res, next) {
     }
 
     try {
-        if (apiKeyRecibida === "LIMA_EN_ACCION_API_KEY_2026") {
+        if (process.env.API_KEY && apiKeyRecibida === process.env.API_KEY) {
             return next();
         }
 

@@ -1,9 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     id("com.google.gms.google-services")
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val limaApiKey: String = localProps.getProperty("LIMA_API_KEY")
+    ?: System.getenv("LIMA_API_KEY")
+    ?: ""
 
 android {
     namespace = "com.limaenaccion"
@@ -17,6 +27,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "2.2.0"
+
+        buildConfigField("String", "API_KEY", "\"$limaApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

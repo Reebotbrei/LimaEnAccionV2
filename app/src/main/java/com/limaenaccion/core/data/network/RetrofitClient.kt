@@ -18,7 +18,7 @@ object RetrofitClient {
     const val LOCAL_WIFI_BASE_URL = "http://192.168.0.158:3000/"
     const val CLOUD_BASE_URL = "https://lima-en-accion-api-gmf3fxhgg6dwgxhj.eastus-01.azurewebsites.net/"
 
-    const val API_KEY = "LIMA_EN_ACCION_API_KEY_2026"
+    val API_KEY: String get() = com.limaenaccion.BuildConfig.API_KEY
 
     fun isEmulator(): Boolean {
         return (Build.FINGERPRINT.startsWith("generic")
