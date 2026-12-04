@@ -71,7 +71,7 @@ async function registrar(req, res) {
             });
         }
 
-        const correoExistente = usuariosStore.obtenerPorCorreo(correo);
+        const correoExistente = await usuariosStore.obtenerPorCorreoAsync(correo);
         if (correoExistente) {
             return res.status(409).json({
                 status: "error",
@@ -79,7 +79,7 @@ async function registrar(req, res) {
             });
         }
 
-        const dniExistente = usuariosStore.obtenerPorDni(dni);
+        const dniExistente = await usuariosStore.obtenerPorDniAsync(dni);
         if (dniExistente) {
             return res.status(409).json({
                 status: "error",
@@ -147,11 +147,7 @@ async function login(req, res) {
             });
         }
 
-        let usuario = usuariosStore.obtenerPorCorreo(correo);
-        if (!usuario) {
-            // Intento de búsqueda en tiempo real en Firebase Firestore
-            usuario = await usuariosStore.obtenerPorCorreoAsync(correo);
-        }
+        let usuario = await usuariosStore.obtenerPorCorreoAsync(correo);
         if (!usuario) {
             console.log(`[BACKEND AUTH] ⚠️ Intento de login fallido (correo no registrado): ${correo}`);
             return res.status(401).json({
@@ -330,10 +326,7 @@ async function solicitarRecuperacion(req, res) {
         }
 
         // 1. Verificar si el usuario existe en disco o en Firestore
-        let usuario = usuariosStore.obtenerPorCorreo(correo);
-        if (!usuario) {
-            usuario = await usuariosStore.obtenerPorCorreoAsync(correo);
-        }
+        let usuario = await usuariosStore.obtenerPorCorreoAsync(correo);
 
         if (!usuario) {
             return res.status(404).json({
@@ -483,10 +476,7 @@ async function solicitarCodigoRegistro(req, res) {
             });
         }
 
-        let usuarioExistente = usuariosStore.obtenerPorCorreo(correo);
-        if (!usuarioExistente) {
-            usuarioExistente = await usuariosStore.obtenerPorCorreoAsync(correo);
-        }
+        let usuarioExistente = await usuariosStore.obtenerPorCorreoAsync(correo);
         if (usuarioExistente) {
             return res.status(409).json({
                 status: 'error',
@@ -494,10 +484,7 @@ async function solicitarCodigoRegistro(req, res) {
             });
         }
 
-        let dniExistente = usuariosStore.obtenerPorDni(dni);
-        if (!dniExistente) {
-            dniExistente = await usuariosStore.obtenerPorDniAsync(dni);
-        }
+        let dniExistente = await usuariosStore.obtenerPorDniAsync(dni);
         if (dniExistente) {
             return res.status(409).json({
                 status: 'error',

@@ -1,6 +1,6 @@
 /**
  * Almacén en memoria de códigos OTP temporales (para registro y recuperación).
- * Validez: 10 minutos para recuperación de contraseña, 1 minuto para SMS de registro.
+ * Validez: 10 minutos para recuperación de contraseña, 5 minutos para el código de registro por correo.
  * Incluye protección contra fuerza bruta (máximo 5 intentos).
  */
 
