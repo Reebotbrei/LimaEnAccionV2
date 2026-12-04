@@ -19,6 +19,9 @@ sealed class Screen(val route: String) {
 
     object LocationPermission : Screen("location_permission")
     object AddAuxiliaryContact : Screen("add_auxiliary_contact")
+    object EditAuxiliaryContact : Screen("edit_auxiliary_contact/{contactId}") {
+        fun createRoute(contactId: String) = "edit_auxiliary_contact/$contactId"
+    }
 
     object Main : Screen("main")
     object SosActivation : Screen("sos_activation")

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.limaenaccion.core.data.local.dao.ContactoDao
 import com.limaenaccion.core.data.local.dao.ReporteDao
 import com.limaenaccion.core.data.local.dao.UsuarioDao
@@ -19,7 +21,7 @@ import com.limaenaccion.feature_auth.data.model.Usuario
         UsuarioEntity::class,
         Usuario::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +31,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun usuarioDao(): UsuarioDao
 
     companion object {
+        /** v7: correo opcional del contacto de auxilio (aviso SOS por email). Conserva los datos existentes. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE contacto_auxilio ADD COLUMN correo TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -39,6 +48,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "lima_en_accion_database"
                 )
+                    .addMigrations(MIGRATION_6_7)
+                    // Solo para versiones sin migración definida (anteriores a la 6)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

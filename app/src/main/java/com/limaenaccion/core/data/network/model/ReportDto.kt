@@ -15,10 +15,19 @@ data class ReportDto(
     val venceEn: String
 )
 
+data class SosNotificacionesDto(
+    val correosEnviados: Int = 0,
+    val correosFallidos: Int = 0,
+    val totalConCorreo: Int = 0,
+    val correosPendientes: Int = 0,
+    val limiteAlcanzado: Boolean = false
+)
+
 data class ReportResponse(
     val status: String,
     val message: String,
-    val data: ReportDto
+    val data: ReportDto,
+    val notificaciones: SosNotificacionesDto? = null
 )
 
 data class ReportListResponse(

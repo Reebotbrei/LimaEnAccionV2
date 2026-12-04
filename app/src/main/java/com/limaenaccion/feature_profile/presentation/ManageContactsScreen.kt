@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -25,6 +26,7 @@ import com.limaenaccion.core.util.LocalAppStrings
 fun ManageContactsScreen(
     onNavigateBack: () -> Unit,
     onAddContact: () -> Unit,
+    onEditContact: (String) -> Unit = {},
     viewModel: ManageContactsViewModel = viewModel()
 ) {
     val contacts by viewModel.contacts.collectAsState()
@@ -43,7 +45,10 @@ fun ManageContactsScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             contacts.forEach { contact ->
-                ContactRow(contact.name, contact.relationship, contact.phoneNumber) { viewModel.onDeleteContact(contact.id) }
+                ContactRow(
+                    contact.name, contact.relationship, contact.phoneNumber, contact.email,
+                    onEdit = { onEditContact(contact.id) }
+                ) { viewModel.onDeleteContact(contact.id) }
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
@@ -65,8 +70,9 @@ fun ManageContactsScreen(
 }
 
 @Composable
-private fun ContactRow(name: String, relationship: String, phone: String, onDelete: () -> Unit) {
+private fun ContactRow(name: String, relationship: String, phone: String, email: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     Surface(
+        onClick = onEdit,
         shape = RoundedCornerShape(16.dp),
         shadowElevation = 1.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -81,7 +87,11 @@ private fun ContactRow(name: String, relationship: String, phone: String, onDele
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, fontWeight = FontWeight.Bold)
                 Text("$relationship · $phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (email.isNotBlank()) {
+                    Text(email, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
+            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Editar", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error) }
         }
     }

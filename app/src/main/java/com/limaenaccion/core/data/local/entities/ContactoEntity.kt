@@ -11,5 +11,6 @@ data class ContactoEntity(
     val telefono: String,
     val parentesco: String = "",
     val esPrincipal: Boolean = true,
+    val correo: String = "",
     val correoUsuario: String = ""
 )

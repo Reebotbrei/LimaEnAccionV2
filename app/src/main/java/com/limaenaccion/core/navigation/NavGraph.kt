@@ -200,6 +200,14 @@ fun NavGraph(
             )
         }
 
+        composable(Screen.EditAuxiliaryContact.route) { backStackEntry ->
+            AddAuxiliaryContactScreen(
+                contactId = backStackEntry.arguments?.getString("contactId")?.toLongOrNull(),
+                onContactSaved = { navController.popBackStack() },
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
         composable(Screen.Main.route) {
             MainScreen(
                 onSosClick = { navController.navigate(Screen.SosActivation.route) },
@@ -297,7 +305,8 @@ fun NavGraph(
             composable(Screen.ManageContacts.route) {
                 ManageContactsScreen(
                     onNavigateBack = { navController.popBackStack() },
-                    onAddContact = { navController.navigate(Screen.AddAuxiliaryContact.route) }
+                    onAddContact = { navController.navigate(Screen.AddAuxiliaryContact.route) },
+                    onEditContact = { id -> navController.navigate(Screen.EditAuxiliaryContact.createRoute(id)) }
                 )
             }
         }

@@ -73,6 +73,7 @@ function docToUsuario(doc) {
                 nombre: cf.nombre?.stringValue || '',
                 parentesco: cf.parentesco?.stringValue || '',
                 telefono: cf.telefono?.stringValue || '',
+                correo: (cf.correo?.stringValue || cf.email?.stringValue || '').trim().toLowerCase(),
                 esPrincipal: cf.esPrincipal?.booleanValue !== undefined ? cf.esPrincipal.booleanValue : false
             };
         });
@@ -128,6 +129,7 @@ function usuarioToFirestoreFields(u, esActualizacion = false) {
                             nombre: { stringValue: String(c.nombre || '') },
                             parentesco: { stringValue: String(c.parentesco || '') },
                             telefono: { stringValue: String(c.telefono || '') },
+                            correo: { stringValue: String(c.correo || c.email || '').trim().toLowerCase() },
                             esPrincipal: { booleanValue: Boolean(c.esPrincipal) }
                         }
                     }

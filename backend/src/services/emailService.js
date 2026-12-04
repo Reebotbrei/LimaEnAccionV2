@@ -149,7 +149,112 @@ async function enviarCodigoRecuperacion(destinatario, nombre, codigo) {
     return await transporter.sendMail(mailOptions);
 }
 
+function escapeHtml(text) {
+    return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Envía una alerta SOS automática de alta prioridad por correo al contacto de auxilio.
+ */
+async function enviarAlertaSosContacto(
+    destinatario,
+    contactoNombre,
+    ciudadanoNombre,
+    ciudadanoTelefono,
+    direccion,
+    latitud,
+    longitud
+) {
+    const latNum = Number(latitud);
+    const lngNum = Number(longitud);
+    const hasCoords = Number.isFinite(latNum) && Number.isFinite(lngNum);
+    const coordsText = hasCoords ? `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}` : 'No disponible';
+    const mapsUrl = hasCoords ? `https://maps.google.com/?q=${latNum},${lngNum}` : 'https://maps.google.com/';
+    const horaLima = new Date().toLocaleString('es-PE', {
+        timeZone: 'America/Lima',
+        dateStyle: 'short',
+        timeStyle: 'medium'
+    });
+
+    const safeContacto = escapeHtml(contactoNombre || 'Contacto de Auxilio');
+    const safeCiudadano = escapeHtml(ciudadanoNombre || 'Un ciudadano');
+    const safeTelefono = escapeHtml(ciudadanoTelefono || '');
+    const safeDireccion = escapeHtml(direccion || 'Ubicación detectada por GPS');
+
+    const htmlContent = `
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>ALERTA SOS - Lima en Acción</title>
+        <style>
+            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #fef2f2; margin: 0; padding: 20px; color: #1f2937; }
+            .container { max-width: 540px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 2px solid #dc2626; box-shadow: 0 10px 25px -5px rgba(185, 28, 28, 0.25); }
+            .header { background: linear-gradient(135deg, #b91c1c 0%, #991b1b 100%); padding: 28px 24px; text-align: center; color: #ffffff; }
+            .header h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 0.5px; }
+            .header p { margin: 6px 0 0; font-size: 14px; opacity: 0.95; }
+            .content { padding: 28px 24px; }
+            .saludo { font-size: 16px; margin-bottom: 14px; }
+            .alert-box { background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 14px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
+            .detail-row { margin: 6px 0; font-size: 14px; color: #374151; }
+            .cta-wrap { text-align: center; margin: 24px 0; }
+            .cta-btn { display: inline-block; background-color: #dc2626; color: #ffffff !important; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 26px; border-radius: 10px; }
+            .note { font-size: 13px; color: #4b5563; line-height: 1.5; background-color: #f9fafb; padding: 12px 14px; border-radius: 8px; }
+            .footer { background-color: #f9fafb; padding: 16px 24px; text-align: center; font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>🚨 ALERTA SOS DE EMERGENCIA</h1>
+                <p>Lima en Acción · Notificación Automática de Auxilio</p>
+            </div>
+            <div class="content">
+                <div class="saludo">Hola <strong>${safeContacto}</strong>,</div>
+                <div class="alert-box">
+                    <strong>${safeCiudadano}</strong> activó el botón de pánico <strong>SOS</strong> y te registró como contacto de confianza. Necesita ayuda urgente.
+                </div>
+                <div class="detail-row"><strong>Ciudadano:</strong> ${safeCiudadano}</div>
+                ${safeTelefono ? `<div class="detail-row"><strong>Teléfono:</strong> ${safeTelefono}</div>` : ''}
+                <div class="detail-row"><strong>Ubicación / Referencia:</strong> ${safeDireccion}</div>
+                <div class="detail-row"><strong>Coordenadas GPS:</strong> ${coordsText}</div>
+                <div class="detail-row"><strong>Fecha y hora (Lima):</strong> ${escapeHtml(horaLima)}</div>
+                <div class="cta-wrap">
+                    <a class="cta-btn" href="${mapsUrl}" target="_blank" rel="noopener noreferrer">📍 Ver ubicación exacta en Google Maps</a>
+                </div>
+                <div class="note">
+                    Intenta comunicarte de inmediato con ${safeCiudadano}${safeTelefono ? ` (${safeTelefono})` : ''}. Si no responde o confirmas peligro, llama al <strong>105 (PNP)</strong>, <strong>106 (SAMU)</strong> o <strong>116 (Bomberos)</strong>.
+                </div>
+            </div>
+            <div class="footer">
+                Alerta automática generada por la plataforma Lima en Acción.<br>
+                Lima - Perú
+            </div>
+        </div>
+    </body>
+    </html>
+    `;
+
+    const mailOptions = {
+        from: `"Lima en Acción · ALERTA SOS" <${EMAIL_USER}>`,
+        to: destinatario,
+        priority: 'high',
+        subject: `🚨 ALERTA SOS: ${ciudadanoNombre || 'Un ciudadano'} necesita ayuda urgente`,
+        text: `🚨 ALERTA SOS DE EMERGENCIA - Lima en Acción\n\nHola ${contactoNombre || 'Contacto de Auxilio'},\n\n${ciudadanoNombre || 'Un ciudadano'} activó el botón SOS y necesita ayuda urgente.${ciudadanoTelefono ? `\nTeléfono: ${ciudadanoTelefono}` : ''}\nUbicación: ${direccion || 'Detectada por GPS'}\nCoordenadas: ${coordsText}\nHora (Lima): ${horaLima}\nGoogle Maps: ${mapsUrl}\n\nIntenta comunicarte de inmediato o llama al 105 (PNP).`,
+        html: htmlContent
+    };
+
+    return await transporter.sendMail(mailOptions);
+}
+
 module.exports = {
     enviarCodigoVerificacionRegistro,
-    enviarCodigoRecuperacion
+    enviarCodigoRecuperacion,
+    enviarAlertaSosContacto
 };

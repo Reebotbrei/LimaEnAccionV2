@@ -35,7 +35,10 @@ data class ContactoDto(
     val parentesco: String = "",
 
     @SerializedName("esPrincipal")
-    val esPrincipal: Boolean = false
+    val esPrincipal: Boolean = false,
+
+    @SerializedName("correo", alternate = ["email"])
+    val correo: String = ""
 )
 
 data class RegisterRequest(

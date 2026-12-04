@@ -40,8 +40,8 @@ class ManageContactsViewModel @JvmOverloads constructor(
 
     private fun sincronizarDesdeNubeSiVacio() {
         viewModelScope.launch(Dispatchers.IO) {
-            val count = contactoDao.contarContactos()
             val userEmail = SessionManager.currentUser.value?.correo?.trim()?.lowercase() ?: ""
+            val count = contactoDao.contarDeUsuario(userEmail)
             if (count == 0 && userEmail.isNotBlank()) {
                 Log.d("MANAGE_CONTACTS", "Intentando sincronizar contactos desde Firestore para $userEmail")
                 usuarioRepository.sincronizarContactosDesdeNube(userEmail)
@@ -51,13 +51,14 @@ class ManageContactsViewModel @JvmOverloads constructor(
 
     private fun observeContacts() {
         viewModelScope.launch {
-            contactoDao.obtenerTodos().collect { entityList ->
+            contactoDao.obtenerDeUsuario(SessionManager.currentUser.value?.correo?.trim()?.lowercase() ?: "").collect { entityList ->
                 _contacts.value = entityList.map {
                     AuxiliaryContact(
                         id = it.id.toString(),
                         name = it.nombre + if (it.esPrincipal) " ★ (Principal)" else "",
                         relationship = it.parentesco,
-                        phoneNumber = it.telefono
+                        phoneNumber = it.telefono,
+                        email = it.correo
                     )
                 }
             }
@@ -76,7 +77,7 @@ class ManageContactsViewModel @JvmOverloads constructor(
             // Sincronizar actualización con Firebase y Azure
             val userEmail = SessionManager.currentUser.value?.correo?.trim()?.lowercase() ?: ""
             if (userEmail.isNotBlank()) {
-                val remaining = contactoDao.obtenerListaTodos()
+                val remaining = contactoDao.obtenerListaDeUsuario(userEmail)
                 try {
                     usuarioRepository.actualizarContactosAuxilio(userEmail, remaining)
                     Log.d("MANAGE_CONTACTS", "✅ Eliminación reflejada en Firestore")
@@ -95,7 +96,8 @@ class ManageContactsViewModel @JvmOverloads constructor(
                                     nombre = it.nombre,
                                     telefono = it.telefono,
                                     parentesco = it.parentesco,
-                                    esPrincipal = it.esPrincipal
+                                    esPrincipal = it.esPrincipal,
+                                    correo = it.correo
                                 )
                             }
                         )

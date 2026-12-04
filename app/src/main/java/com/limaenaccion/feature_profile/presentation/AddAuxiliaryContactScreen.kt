@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.*
@@ -28,12 +29,19 @@ import com.limaenaccion.feature_profile.data.model.ContactRelationship
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAuxiliaryContactScreen(
+    contactId: Long? = null,
     onContactSaved: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: AddAuxiliaryContactViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val strings = LocalAppStrings.current
+
+    val isEditing = contactId != null
+
+    LaunchedEffect(contactId) {
+        if (contactId != null) viewModel.loadContact(contactId)
+    }
 
     LaunchedEffect(uiState.contactSaved) {
         if (uiState.contactSaved) onContactSaved()
@@ -42,7 +50,7 @@ fun AddAuxiliaryContactScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(strings.newContactTitle) },
+                title = { Text(if (isEditing) "Editar contacto" else strings.newContactTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
@@ -57,7 +65,7 @@ fun AddAuxiliaryContactScreen(
         },
         bottomBar = {
             PrimaryButton(
-                text = strings.saveContactBtn,
+                text = if (isEditing) "Guardar cambios" else strings.saveContactBtn,
                 onClick = viewModel::onSaveClicked,
                 enabled = uiState.isFormValid && !uiState.maxContactsReached,
                 modifier = Modifier.padding(16.dp)
@@ -128,6 +136,19 @@ fun AddAuxiliaryContactScreen(
                 placeholder = { Text("Ej. 987654321") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = uiState.email,
+                onValueChange = viewModel::onEmailChange,
+                label = { Text(strings.contactEmailField) },
+                leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                placeholder = { Text("Ej. maria@gmail.com") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                supportingText = { Text("Recibe alertas SOS automáticas con tu GPS al instante.") },
                 modifier = Modifier.fillMaxWidth()
             )
 

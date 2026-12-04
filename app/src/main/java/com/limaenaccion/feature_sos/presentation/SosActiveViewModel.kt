@@ -10,6 +10,7 @@ import com.limaenaccion.core.data.local.dao.ContactoDao
 import com.limaenaccion.core.data.local.entities.ContactoEntity
 import com.limaenaccion.core.data.network.ApiService
 import com.limaenaccion.core.data.network.RetrofitClient
+import com.limaenaccion.core.data.network.model.ContactoDto
 import com.limaenaccion.core.data.network.model.CreateReportRequest
 import com.limaenaccion.core.data.preferences.PreferencesRepository
 import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SosActiveUiState(
@@ -46,6 +48,11 @@ data class SosActiveUiState(
     val addressDesc: String = "Detectando ubicación GPS en tiempo real...",
     val smsText: String = "¡ALERTA SOS VECINAL! Me encuentro en peligro y necesito ayuda en mi ubicación.",
     val smsSentNotice: Boolean = false,
+    val emailsNotifiedCount: Int = 0,
+    val contactsWithEmailCount: Int = 0,
+    val emailNotifyAttempted: Boolean = false,
+    val emailsPendingCount: Int = 0,
+    val emailLimitReached: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -84,7 +91,8 @@ class SosActiveViewModel @JvmOverloads constructor(
             _uiState.value = _uiState.value.copy(overrideSilentMode = overrideSilent)
 
             // Observar contactos guardados en Room
-            contactoDao.obtenerTodos().collect { contactsList ->
+            val ownerEmail = SessionManager.currentUser.value?.correo.orEmpty()
+            (if (ownerEmail.isBlank()) contactoDao.obtenerTodos() else contactoDao.obtenerDeUsuario(ownerEmail)).collect { contactsList ->
                 val primary = contactsList.firstOrNull { it.esPrincipal } ?: contactsList.firstOrNull()
                 val phones = contactsList.map { it.telefono }
                 val gpsLink = "https://maps.google.com/?q=${_uiState.value.latitude},${_uiState.value.longitude}"
@@ -94,6 +102,7 @@ class SosActiveViewModel @JvmOverloads constructor(
                     primaryContact = primary,
                     allContacts = contactsList,
                     contactPhones = phones,
+                    contactsWithEmailCount = contactsList.count { it.correo.isNotBlank() },
                     radiusMeters = radius,
                     smsText = text
                 )
@@ -106,6 +115,10 @@ class SosActiveViewModel @JvmOverloads constructor(
         dispatchJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 deliveryState = SosDeliveryState.PREPARANDO,
+                emailsNotifiedCount = 0,
+                emailsPendingCount = 0,
+                emailLimitReached = false,
+                emailNotifyAttempted = false,
                 errorMessage = null
             )
 
@@ -131,9 +144,22 @@ class SosActiveViewModel @JvmOverloads constructor(
                 val currentUser = SessionManager.currentUser.value
                 val userEmail = currentUser?.correo ?: "vecino_sos@limaenaccion.pe"
                 val userName = currentUser?.nombreCompleto ?: "Ciudadano en Alerta"
+                val contacts = withContext(Dispatchers.IO) { currentUser?.correo.orEmpty().let { if (it.isBlank()) contactoDao.obtenerListaTodos() else contactoDao.obtenerListaDeUsuario(it) } }
+                // El teléfono solo se publica en el reporte si el usuario lo permitió en Ajustes
+                val phoneVisible = try { preferencesRepository.phoneVisible.first() } catch (_: Exception) { false }
+                val contactsDto = contacts.map {
+                    ContactoDto(
+                        id = it.id.toString(),
+                        nombre = it.nombre,
+                        telefono = it.telefono,
+                        parentesco = it.parentesco,
+                        esPrincipal = it.esPrincipal,
+                        correo = it.correo
+                    )
+                }
 
                 // Envío en paralelo a Firestore y Backend con el mismo sosId (reduce espera sin red y evita duplicados)
-                val (firestoreOk, backendOk) = coroutineScope {
+                val (firestoreOk, backendResult) = coroutineScope {
                     val firestoreDeferred = async(Dispatchers.IO) {
                         try {
                             val firestore = FirebaseFirestore.getInstance()
@@ -175,7 +201,7 @@ class SosActiveViewModel @JvmOverloads constructor(
 
                     val backendDeferred = async(Dispatchers.IO) {
                         try {
-                            apiService.createReport(
+                            val resp = apiService.createReport(
                                 CreateReportRequest(
                                     id = sosId,
                                     tipo = "SOS",
@@ -186,26 +212,42 @@ class SosActiveViewModel @JvmOverloads constructor(
                                     esSos = true,
                                     usuarioId = userEmail,
                                     usuarioNombre = userName,
-                                    esAnonimo = false
+                                    esAnonimo = false,
+                                    usuarioTelefono = if (phoneVisible) currentUser?.telefono else null,
+                                    telefonoContactoSos = currentUser?.telefono,
+                                    contactosSos = contactsDto
                                 )
                             )
-                            true
+                            true to resp.notificaciones
                         } catch (e: Exception) {
                             Log.w("SOS_VM", "Aviso backend SOS: ${e.message}")
-                            false
+                            false to null
                         }
                     }
 
                     firestoreDeferred.await() to backendDeferred.await()
                 }
+                val (backendOk, notif) = backendResult
+                val sentEmails = notif?.correosEnviados ?: 0
+                val withEmailCount = contacts.count { it.correo.isNotBlank() }
 
                 // Estado honesto: la alerta cuenta como registrada si llegó a la red vecinal (Firestore) o al
-                // backend. Esto NO avisa a los contactos: eso solo ocurre cuando el usuario envía el SMS.
+                // backend; además reportamos cuántos contactos fueron notificados automáticamente por correo.
                 _uiState.value = if (firestoreOk || backendOk) {
-                    _uiState.value.copy(deliveryState = SosDeliveryState.RECIBIDA_SISTEMA)
+                    _uiState.value.copy(
+                        deliveryState = SosDeliveryState.RECIBIDA_SISTEMA,
+                        emailsNotifiedCount = sentEmails,
+                        emailsPendingCount = notif?.correosPendientes ?: 0,
+                        emailLimitReached = notif?.limiteAlcanzado == true,
+                        contactsWithEmailCount = withEmailCount,
+                        emailNotifyAttempted = true
+                    )
                 } else {
                     _uiState.value.copy(
                         deliveryState = SosDeliveryState.ERROR_ENVIO,
+                        emailsNotifiedCount = 0,
+                        contactsWithEmailCount = withEmailCount,
+                        emailNotifyAttempted = true,
                         errorMessage = "Sin confirmación del servidor; se enviará al recuperar señal. Llama o envía el SMS ahora."
                     )
                 }

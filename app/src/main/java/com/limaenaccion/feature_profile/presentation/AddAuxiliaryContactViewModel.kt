@@ -21,18 +21,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val CONTACT_EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+
 data class AddAuxiliaryContactUiState(
     val fullName: String = "",
     val relationship: ContactRelationship = ContactRelationship.FAMILIAR,
     val phoneNumber: String = "",
+    val email: String = "",
+    /** Id del contacto que se está editando; null = contacto nuevo. */
+    val editingId: Long? = null,
     val isPrimaryContact: Boolean = true,
     val contactSaved: Boolean = false,
     val maxContactsReached: Boolean = false,
     val errorMessage: String? = null
 ) {
-    // RNF / Criterio de aceptación: Nombre válido y número móvil peruano de 9 dígitos iniciando en 9
+    // RNF / Criterio de aceptación: Nombre válido, número móvil peruano de 9 dígitos iniciando en 9 y correo opcional válido
     val isFormValid: Boolean
-        get() = fullName.trim().length >= 3 && phoneNumber.length == 9 && phoneNumber.startsWith("9")
+        get() {
+            val trimmedEmail = email.trim()
+            val emailValid = trimmedEmail.isEmpty() || CONTACT_EMAIL_REGEX.matches(trimmedEmail)
+            return fullName.trim().length >= 3 &&
+                phoneNumber.length == 9 &&
+                phoneNumber.startsWith("9") &&
+                emailValid
+        }
 }
 
 class AddAuxiliaryContactViewModel @JvmOverloads constructor(
@@ -53,14 +65,38 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
 
     private fun checkContactLimit() {
         viewModelScope.launch(Dispatchers.IO) {
-            val count = contactoDao.contarContactos()
+            val count = contactoDao.contarDeUsuario(SessionManager.currentUser.value?.correo?.trim()?.lowercase() ?: "")
             if (count >= 3) {
                 withContext(Dispatchers.Main) {
+                    // Al editar no se agrega un contacto nuevo: el límite no aplica
+                    if (_uiState.value.editingId != null) return@withContext
                     _uiState.value = _uiState.value.copy(
                         maxContactsReached = true,
                         errorMessage = "Has alcanzado el límite de 3 contactos de confianza (Pref #12)."
                     )
                 }
+            }
+        }
+    }
+
+    /** Carga un contacto existente para editarlo (correo, teléfono, parentesco, principal). */
+    fun loadContact(id: Long) {
+        if (_uiState.value.editingId == id) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val c = contactoDao.obtenerPorId(id) ?: return@launch
+            val relationship = ContactRelationship.entries.firstOrNull { it.label.equals(c.parentesco, ignoreCase = true) }
+                ?: ContactRelationship.FAMILIAR
+            withContext(Dispatchers.Main) {
+                _uiState.value = _uiState.value.copy(
+                    editingId = c.id,
+                    fullName = c.nombre,
+                    relationship = relationship,
+                    phoneNumber = c.telefono,
+                    email = c.correo,
+                    isPrimaryContact = c.esPrincipal,
+                    maxContactsReached = false,
+                    errorMessage = null
+                )
             }
         }
     }
@@ -78,6 +114,10 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
         _uiState.value = _uiState.value.copy(phoneNumber = digitsOnly, errorMessage = null)
     }
 
+    fun onEmailChange(value: String) {
+        _uiState.value = _uiState.value.copy(email = value, errorMessage = null)
+    }
+
     fun onIsPrimaryContactChange(value: Boolean) {
         _uiState.value = _uiState.value.copy(isPrimaryContact = value)
     }
@@ -87,8 +127,8 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
         if (!state.isFormValid || state.maxContactsReached) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val count = contactoDao.contarContactos()
-            if (count >= 3) {
+            val count = contactoDao.contarDeUsuario(SessionManager.currentUser.value?.correo?.trim()?.lowercase() ?: "")
+            if (state.editingId == null && count >= 3) {
                 withContext(Dispatchers.Main) {
                     _uiState.value = state.copy(
                         maxContactsReached = true,
@@ -102,10 +142,12 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
             val userEmail = currentUser?.correo?.trim()?.lowercase() ?: ""
 
             val entity = ContactoEntity(
+                id = state.editingId ?: 0L, // mismo id = REPLACE actualiza el contacto existente
                 nombre = state.fullName.trim(),
                 telefono = state.phoneNumber.trim(),
                 parentesco = state.relationship.label,
                 esPrincipal = state.isPrimaryContact,
+                correo = state.email.trim().lowercase(),
                 correoUsuario = userEmail
             )
 
@@ -116,7 +158,7 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
             contactoDao.guardarContacto(entity)
 
             // 2. Sincronización en Firebase Cloud Firestore y Azure Backend
-            val allContacts = contactoDao.obtenerListaTodos()
+            val allContacts = contactoDao.obtenerListaDeUsuario(userEmail)
             if (userEmail.isNotBlank()) {
                 try {
                     usuarioRepository.actualizarContactosAuxilio(userEmail, allContacts)
@@ -136,7 +178,8 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
                                     nombre = it.nombre,
                                     telefono = it.telefono,
                                     parentesco = it.parentesco,
-                                    esPrincipal = it.esPrincipal
+                                    esPrincipal = it.esPrincipal,
+                                    correo = it.correo
                                 )
                             }
                         )

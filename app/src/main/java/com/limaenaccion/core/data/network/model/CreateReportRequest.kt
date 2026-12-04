@@ -12,5 +12,8 @@ data class CreateReportRequest(
     val usuarioId: String? = null,
     val usuarioNombre: String? = null,
     val esAnonimo: Boolean = false,
-    val usuarioTelefono: String? = null
+    val usuarioTelefono: String? = null,
+    /** Solo SOS: teléfono para el correo a los contactos; no se publica en el reporte. */
+    val telefonoContactoSos: String? = null,
+    val contactosSos: List<ContactoDto>? = null
 )

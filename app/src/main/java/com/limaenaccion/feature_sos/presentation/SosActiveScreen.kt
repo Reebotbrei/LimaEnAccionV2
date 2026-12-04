@@ -319,23 +319,40 @@ fun SosActiveScreen(
                         modifier = Modifier.padding(vertical = 10.dp)
                     )
 
-                    // Paso 3: Contactos de Auxilio Notificados por SMS
-                    // Honesto: los contactos solo se enteran si el usuario envía el SMS desde su app de mensajes
+                    // Paso 3: Contactos de Auxilio Notificados (Correo automático + Respaldo SMS)
                     val contactCount = uiState.contactPhones.size
                     val noContacts = contactCount == 0
-                    val contactsCompleted = uiState.smsSentNotice && !noContacts
+                    val emailSent = uiState.emailsNotifiedCount > 0
+                    val emailPending = uiState.emailsPendingCount > 0
+                    val contactsCompleted = (emailSent || emailPending || uiState.smsSentNotice) && !noContacts
+                    val contactsLoading = (uiState.deliveryState == SosDeliveryState.PREPARANDO || uiState.deliveryState == SosDeliveryState.ENVIANDO) &&
+                        uiState.contactsWithEmailCount > 0 && !uiState.isDemoMode
                     SosStatusStepRow(
                         icon = if (noContacts) Icons.Filled.Warning else Icons.AutoMirrored.Filled.Message,
                         title = strings.sosStepContacts,
                         description = when {
-                            noContacts -> "No tienes contactos de auxilio registrados. Nadie será avisado por SMS."
-                            contactsCompleted -> "SMS con tu ubicación abierto para $contactCount contacto(s). Verifica que se haya enviado."
-                            else -> "Aún NO avisados. Toca \"Enviar SMS GPS\" para alertar a tus $contactCount contacto(s)."
+                            noContacts -> "No tienes contactos de auxilio registrados. Nadie será avisado automáticamente."
+                            uiState.isDemoMode && uiState.contactsWithEmailCount > 0 -> "Modo prueba: en un SOS real se enviará correo automático a ${uiState.contactsWithEmailCount} contacto(s)."
+                            uiState.isDemoMode -> "Modo prueba: sin envío real. Agrega correo a tus contactos para aviso automático."
+                            contactsLoading -> "Enviando alerta SOS automática por correo a ${uiState.contactsWithEmailCount} contacto(s)..."
+                            uiState.emailLimitReached && !uiState.smsSentNotice -> "Límite de alertas por correo alcanzado (máx. 3 cada 10 min). Usa el respaldo SMS GPS."
+                            emailPending && !emailSent -> "Alerta SOS en camino por correo a ${uiState.emailsPendingCount} contacto(s). Puede tardar unos segundos."
+                            emailPending -> "Correo SOS enviado a ${uiState.emailsNotifiedCount} contacto(s); ${uiState.emailsPendingCount} más en camino."
+                            emailSent && uiState.smsSentNotice -> "Correo SOS enviado automáticamente a ${uiState.emailsNotifiedCount} contacto(s) y respaldo SMS abierto."
+                            emailSent -> "✅ Correo SOS enviado automáticamente a ${uiState.emailsNotifiedCount} contacto(s) con tu ubicación GPS."
+                            uiState.smsSentNotice -> "Respaldo SMS abierto para $contactCount contacto(s). Verifica que se haya enviado."
+                            uiState.deliveryState == SosDeliveryState.ERROR_ENVIO -> "Sin señal para correo automático. Usa el respaldo SMS GPS ahora."
+                            uiState.contactsWithEmailCount == 0 -> "Tus $contactCount contacto(s) no tienen correo registrado. Usa el respaldo SMS o agrega su correo."
+                            else -> "No se pudo confirmar el correo automático. Usa el botón de respaldo SMS GPS."
                         },
                         isCompleted = contactsCompleted,
-                        isLoading = false,
+                        isLoading = contactsLoading,
                         isError = noContacts,
-                        accentColor = if (noContacts) Color(0xFFF87171) else Color(0xFFFBBF24)
+                        accentColor = when {
+                            noContacts -> Color(0xFFF87171)
+                            contactsCompleted -> Color(0xFF22C55E)
+                            else -> Color(0xFFFBBF24)
+                        }
                     )
 
                     HorizontalDivider(
@@ -536,7 +553,7 @@ fun SosActiveScreen(
                 Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null, tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    "Enviar SMS GPS a Contactos (${uiState.contactPhones.size})",
+                    "Respaldo offline: Enviar SMS GPS (${uiState.contactPhones.size})",
                     color = Color.White,
                     fontWeight = FontWeight.Bold
                 )

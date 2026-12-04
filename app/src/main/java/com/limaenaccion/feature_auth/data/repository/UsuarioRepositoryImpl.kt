@@ -355,6 +355,7 @@ class UsuarioRepositoryImpl(
                     "nombre" to c.nombre,
                     "parentesco" to c.parentesco,
                     "telefono" to c.telefono,
+                    "correo" to c.correo,
                     "esPrincipal" to c.esPrincipal
                 )
             }
@@ -419,6 +420,7 @@ class UsuarioRepositoryImpl(
                         parentesco = item["parentesco"] as? String ?: "",
                         telefono = item["telefono"] as? String ?: "",
                         esPrincipal = item["esPrincipal"] as? Boolean ?: false,
+                        correo = (item["correo"] as? String ?: item["email"] as? String).orEmpty().trim().lowercase(),
                         correoUsuario = emailLimpio
                     )
                     contactoDao.guardarContacto(entity)

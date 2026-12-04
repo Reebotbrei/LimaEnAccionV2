@@ -196,6 +196,8 @@ class LoginViewModel @JvmOverloads constructor(
                         try {
                             usuarioDao.guardarUsuario(entity)
                             sqliteHelper.guardarUsuario(entity)
+                            // Nunca conservar contactos de otra cuenta usada antes en este teléfono
+                            contactoDao.eliminarDeOtrosUsuarios(entity.correo)
                             if (user.contactosAuxilio.isNotEmpty()) {
                                 contactoDao.eliminarTodos()
                                 for (c in user.contactosAuxilio) {
@@ -206,6 +208,7 @@ class LoginViewModel @JvmOverloads constructor(
                                             telefono = c.telefono,
                                             parentesco = c.parentesco,
                                             esPrincipal = c.esPrincipal,
+                                            correo = c.correo.trim().lowercase(),
                                             correoUsuario = entity.correo
                                         )
                                     )
@@ -260,6 +263,7 @@ class LoginViewModel @JvmOverloads constructor(
                     try {
                         usuarioDao.guardarUsuario(entity)
                         sqliteHelper.guardarUsuario(entity)
+                        contactoDao.eliminarDeOtrosUsuarios(entity.correo)
                         usuarioRepository.sincronizarContactosDesdeNube(entity.correo)
                     } catch (e: Exception) {
                         Log.w("LOGIN_FLOW", "Error guardando cache de usuario: ${e.message}")
