@@ -1,6 +1,8 @@
 package com.limaenaccion.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.LocalAutofillHighlightBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -108,7 +110,12 @@ fun LimaEnAccionTheme(
         AppThemeMode.COLORBLIND -> ColorblindColors
     }
 
-    CompositionLocalProvider(LocalAppThemeMode provides themeMode) {
+    CompositionLocalProvider(
+        LocalAppThemeMode provides themeMode,
+        // Quita el fondo amarillo que Android pinta en los campos autocompletados
+        // (el autocompletado sigue funcionando, solo se oculta el resaltado).
+        LocalAutofillHighlightBrush provides SolidColor(Color.Transparent)
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = getTypography(fontSizeSp),

@@ -1,7 +1,12 @@
 const nodemailer = require('nodemailer');
 
+// Credenciales SMTP: se leen SOLO de variables de entorno (en Azure: App Service > Configuración > Variables de entorno;
+// en local: exportarlas antes de npm start). SMTP_PASS debe ser una 'contraseña de aplicación' de Google, no la clave normal.
 const EMAIL_USER = process.env.SMTP_EMAIL || 'soportelimaenaccion@gmail.com';
-const EMAIL_PASS = process.env.SMTP_PASS || 'nhkerfqlzxrnqrra';
+const EMAIL_PASS = process.env.SMTP_PASS || '';
+if (!EMAIL_PASS) {
+    console.warn('[SMTP] ⚠️ Falta la variable SMTP_PASS: no se podrán enviar correos de verificación.');
+}
 
 const transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -67,7 +72,7 @@ async function enviarCodigoVerificacionRegistro(destinatario, nombre, codigo) {
     `;
 
     const mailOptions = {
-        from: '"Lima en Acción · Registro" <soportelimaenaccion@gmail.com>',
+        from: `"Lima en Acción · Registro" <${EMAIL_USER}>`,
         to: destinatario,
         subject: `🔐 ${codigo} es tu código de activación - Lima en Acción`,
         text: `Hola ${nombre || 'Vecino'},\n\nTu código de verificación para Lima en Acción es: ${codigo}\n\nVálido durante 5 minutos.`,
@@ -134,7 +139,7 @@ async function enviarCodigoRecuperacion(destinatario, nombre, codigo) {
     `;
 
     const mailOptions = {
-        from: '"Lima en Acción · Soporte" <soportelimaenaccion@gmail.com>',
+        from: `"Lima en Acción · Soporte" <${EMAIL_USER}>`,
         to: destinatario,
         subject: `🔐 ${codigo} es tu código de recuperación - Lima en Acción`,
         text: `Hola ${nombre || 'Vecino'},\n\nTu código de recuperación para Lima en Acción es: ${codigo}\n\nVálido por 10 minutos.\n\nSi no solicitaste este código, ignora este mensaje.`,
