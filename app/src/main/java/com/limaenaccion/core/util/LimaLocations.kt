@@ -306,14 +306,39 @@ object LimaLocations {
      */
     fun findMatchingDistrict(query: String?): String? {
         if (query.isNullOrBlank()) return null
-        val normalized = query.trim().lowercase()
-        if (normalized.contains("huarochiri") || normalized.contains("huarochirí") || normalized.contains("palomar")) {
+        val normalized = normalize(query)
+        if (normalized.contains("huarochiri") || normalized.contains("palomar")) {
             return "Huarochirí"
         }
-        return ALL_DISTRICT_NAMES.firstOrNull { district ->
-            val distNorm = district.lowercase()
-            normalized.contains(distNorm) || distNorm.contains(normalized)
-        }
+        // Nombres genéricos de provincia/región ("Lima", "Provincia de Lima", "Municipalidad Metropolitana
+        // de Lima"...) NO identifican un distrito. Antes "lima" coincidía con "Lima (Cercado)" y el Geocoder
+        // casi siempre devuelve "Lima" como provincia, así que toda ubicación terminaba en Cercado.
+        if (normalized in GENERIC_LIMA_NAMES) return null
+        if (normalized.contains("cercado de lima") || normalized == "cercado") return "Lima (Cercado)"
+
+        // El texto debe contener el nombre completo del distrito; si varios coinciden (p. ej. "Miraflores"
+        // dentro de "San Juan de Miraflores"), gana el nombre más largo.
+        return ALL_DISTRICT_NAMES
+            .filter { it != "Lima (Cercado)" && normalized.contains(normalize(it)) }
+            .maxByOrNull { it.length }
     }
+
+    /** Distrito cuyo centro está más cerca de las coordenadas, solo si está a menos de [maxMeters]. */
+    fun closestDistrict(lat: Double, lng: Double, maxMeters: Int = 8_000): String? {
+        val best = DISTRICTS_DATA.minByOrNull {
+            DeviceLocationProvider.distanceMeters(lat, lng, it.latitude, it.longitude)
+        } ?: return null
+        val dist = DeviceLocationProvider.distanceMeters(lat, lng, best.latitude, best.longitude)
+        return if (dist <= maxMeters) best.name else null
+    }
+
+    private val GENERIC_LIMA_NAMES = setOf(
+        "lima", "provincia de lima", "lima metropolitana", "municipalidad metropolitana de lima",
+        "region lima", "departamento de lima", "peru"
+    )
+
+    private fun normalize(text: String): String =
+        java.text.Normalizer.normalize(text.trim().lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
 }
 

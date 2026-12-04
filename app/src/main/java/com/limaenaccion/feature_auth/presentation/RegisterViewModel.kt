@@ -226,13 +226,12 @@ class RegisterViewModel @JvmOverloads constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                var lastLoc: Location? = null
-                if (fineGranted) {
-                    lastLoc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                }
-                if (lastLoc == null && (fineGranted || coarseGranted)) {
-                    lastLoc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-                }
+                // Lectura fresca (Fused + respaldos). Antes se usaba solo getLastKnownLocation, que puede
+                // devolver una posición vieja de horas atrás.
+                val best = com.limaenaccion.core.util.DeviceLocationProvider.getBestLocation(context)
+                val lastLoc: Location? = if (best.isExactGps) {
+                    Location("best").apply { latitude = best.latitude; longitude = best.longitude }
+                } else null
 
                 if (lastLoc == null) {
                     _uiState.value = _uiState.value.copy(
@@ -250,24 +249,24 @@ class RegisterViewModel @JvmOverloads constructor(
                     null
                 }
 
-                if (!addresses.isNullOrEmpty()) {
+                val lat = lastLoc.latitude
+                val lon = lastLoc.longitude
+                if (!addresses.isNullOrEmpty() || LimaLocations.closestDistrict(lat, lon) != null) {
                     var matchedDistrict: String? = null
                     var suggestedNeighborhood: String? = null
-
-                    val lat = lastLoc.latitude
-                    val lon = lastLoc.longitude
                     val isHuarochiriCoords = (lat in -12.45..-11.45) && (lon in -76.85..-76.00)
-                    val isHuarochiriText = addresses.any { addr ->
+                    val isHuarochiriText = addresses.orEmpty().any { addr ->
                         val line = "${addr.adminArea} ${addr.subAdminArea} ${addr.locality} ${addr.subLocality} ${addr.getAddressLine(0)}".lowercase()
                         line.contains("huarochiri") || line.contains("huarochirí") || line.contains("palomar") || line.contains("santa eulalia") || line.contains("san antonio")
                     }
 
-                    for (addr in addresses) {
-                        matchedDistrict = LimaLocations.findMatchingDistrict(addr.subAdminArea)
-                            ?: LimaLocations.findMatchingDistrict(addr.locality)
+                    // Del campo más específico al más general. En Perú el Geocoder suele poner el distrito en
+                    // locality/subLocality y "Lima" en subAdminArea/adminArea (provincia/región). No se usa la
+                    // línea de dirección completa: nombres de avenidas ("Av. Los Olivos") darían falsos positivos.
+                    for (addr in addresses.orEmpty()) {
+                        matchedDistrict = LimaLocations.findMatchingDistrict(addr.locality)
                             ?: LimaLocations.findMatchingDistrict(addr.subLocality)
-                            ?: LimaLocations.findMatchingDistrict(addr.adminArea)
-                            ?: LimaLocations.findMatchingDistrict(addr.getAddressLine(0))
+                            ?: LimaLocations.findMatchingDistrict(addr.subAdminArea)
 
                         if (matchedDistrict != null) {
                             val line = addr.getAddressLine(0).orEmpty()
@@ -277,6 +276,13 @@ class RegisterViewModel @JvmOverloads constructor(
                             }
                             break
                         }
+                    }
+
+                    // Respaldo por coordenadas: distrito con el centro más cercano (máx. 8 km), útil si el
+                    // Geocoder no responde o no nombra el distrito.
+                    if (matchedDistrict == null) {
+                        matchedDistrict = LimaLocations.closestDistrict(lat, lon)
+                        suggestedNeighborhood = addresses?.firstOrNull()?.subLocality
                     }
 
                     // Caso A: Coincidencia en distrito dentro de Lima Metropolitana o Huarochirí
