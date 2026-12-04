@@ -51,16 +51,10 @@ class UsuarioRepositoryImpl(
                 Log.w("REPO_SYNC", "⚠️ Backend Node.js no disponible o sin conexión (${e.message})")
             }
 
-            // 2. Firebase Cloud Firestore (Fallback directo solo si el backend no pudo guardarlo)
+            // 2. Sin respaldo directo a Firestore: escribir el usuario desde el teléfono permitiría crear cuentas
+            //    sin la verificación del correo que exige el backend.
             if (!registradoEnBackend) {
-                try {
-                    coleccionUsuarios.document(usuario.uid)
-                        .set(usuario)
-                        .await()
-                    Log.d("REPO_SYNC", "✅ Usuario registrado directamente en Firebase Firestore (fallback): $emailLimpio")
-                } catch (e: Exception) {
-                    Log.w("REPO_SYNC", "⚠️ Firebase no disponible o sin conexión (${e.message})")
-                }
+                throw IllegalStateException("No se pudo registrar el usuario en el servidor")
             }
 
             // 3. Cache local Room / SQLite

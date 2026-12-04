@@ -3,6 +3,10 @@ const usuariosStore = require('../data/usuariosStore');
 const otpStore = require('../data/otpStore');
 const emailService = require('../services/emailService');
 
+function claveRegistro(correo) {
+    return 'registro:' + String(correo || '').trim().toLowerCase();
+}
+
 function sanitizarUsuario(usuario) {
     const { contrasena, password, passwordHash, ...usuarioPublico } = usuario;
     const uid = usuario.uid || usuario.id || `usr_${Date.now()}`;
@@ -59,6 +63,14 @@ async function registrar(req, res) {
             });
         }
 
+        // Solo se crea la cuenta si el correo se verificó con el código enviado (ventana de 10 min)
+        if (!otpStore.estaVerificado(claveRegistro(correo))) {
+            return res.status(403).json({
+                status: "error",
+                message: "Debes verificar tu correo con el código enviado antes de crear la cuenta"
+            });
+        }
+
         const correoExistente = usuariosStore.obtenerPorCorreo(correo);
         if (correoExistente) {
             return res.status(409).json({
@@ -102,6 +114,7 @@ async function registrar(req, res) {
         };
 
         const guardado = await usuariosStore.guardarNuevo(nuevoUsuario);
+        otpStore.consumirOtp(claveRegistro(correo)); // la verificación sirve para una sola cuenta
         console.log(`[BACKEND AUTH] Nuevo vecino registrado con Bcrypt: ${guardado.correo} (${guardado.nombreCompleto} - DNI ${guardado.dni})`);
 
         return res.status(201).json({
@@ -492,23 +505,30 @@ async function solicitarCodigoRegistro(req, res) {
             });
         }
 
-        const { codigo } = otpStore.guardarOtp(correo, 60 * 1000);
-        console.log('[REGISTRO OTP] Generado codigo ' + codigo + ' para ' + correo + ' (' + nombre + ')');
+        // Clave propia del flujo de registro (no choca con la recuperación de contraseña, que usa el correo solo).
+        // 5 minutos: un correo de Gmail puede tardar más de 1 minuto en llegar.
+        const { codigo } = otpStore.guardarOtp(claveRegistro(correo), 5 * 60 * 1000);
+        console.log('[REGISTRO OTP] Generado codigo para ' + correo);
 
         try {
             await emailService.enviarCodigoVerificacionRegistro(correo, nombre, codigo);
             console.log('[REGISTRO OTP] Correo enviado exitosamente a ' + correo);
         } catch (mailError) {
             console.error('[REGISTRO OTP] Error al enviar correo:', mailError.message);
+            otpStore.consumirOtp(claveRegistro(correo));
+            return res.status(502).json({
+                status: 'error',
+                message: 'No se pudo enviar el correo de verificacion. Revisa la direccion e intentalo de nuevo.'
+            });
         }
 
+        // El código NUNCA viaja en la respuesta: solo llega al correo del usuario.
         return res.status(200).json({
             status: 'success',
             message: 'Codigo de verificacion de 6 digitos enviado a ' + correo,
             data: {
                 correo: correo,
-                telefono: telefono,
-                debugCode: codigo
+                telefono: telefono
             }
         });
     } catch (e) {
@@ -536,13 +556,16 @@ async function verificarCodigoRegistro(req, res) {
             });
         }
 
-        const validacion = otpStore.verificarOtp(correo, codigo);
+        const validacion = otpStore.verificarOtp(claveRegistro(correo), codigo);
         if (!validacion.valido) {
             return res.status(400).json({
                 status: 'error',
                 message: validacion.mensaje
             });
         }
+
+        // Habilita POST /register para este correo durante 10 minutos
+        otpStore.marcarVerificado(claveRegistro(correo));
 
         return res.status(200).json({
             status: 'success',

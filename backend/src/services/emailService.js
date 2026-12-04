@@ -12,7 +12,7 @@ const transporter = nodemailer.createTransport({
 });
 
 /**
- * Envía el código OTP de verificación para crear cuenta ciudadana con validez de 1 minuto.
+ * Envía el código OTP de verificación para crear cuenta ciudadana con validez de 5 minutos.
  */
 async function enviarCodigoVerificacionRegistro(destinatario, nombre, codigo) {
     const htmlContent = `
@@ -51,10 +51,10 @@ async function enviarCodigoVerificacionRegistro(destinatario, nombre, codigo) {
                 </div>
                 <div class="code-box">
                     <div class="code">${codigo}</div>
-                    <div class="expiry">⏱️ Válido durante 1 minuto (60 segundos)</div>
+                    <div class="expiry">⏱️ Válido durante 5 minutos (un solo uso)</div>
                 </div>
                 <div class="warning">
-                    ℹ️ <strong>Importante:</strong> Pasado el minuto, deberás pulsar "Reenviar código" para generar uno nuevo por motivos de seguridad.
+                    ℹ️ <strong>Importante:</strong> Pasados los 5 minutos, deberás pulsar "Reenviar código" para generar uno nuevo por motivos de seguridad.
                 </div>
             </div>
             <div class="footer">
@@ -70,7 +70,7 @@ async function enviarCodigoVerificacionRegistro(destinatario, nombre, codigo) {
         from: '"Lima en Acción · Registro" <soportelimaenaccion@gmail.com>',
         to: destinatario,
         subject: `🔐 ${codigo} es tu código de activación - Lima en Acción`,
-        text: `Hola ${nombre || 'Vecino'},\n\nTu código de verificación para Lima en Acción es: ${codigo}\n\nVálido durante 1 minuto.`,
+        text: `Hola ${nombre || 'Vecino'},\n\nTu código de verificación para Lima en Acción es: ${codigo}\n\nVálido durante 5 minutos.`,
         html: htmlContent
     };
 

@@ -116,7 +116,7 @@ fun SmsVerificationScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Hemos enviado un código de seguridad de 6 dígitos a:\n$email\n\n(Revisa tu bandeja de entrada o spam. Válido por 1 minuto)",
+                text = "Hemos enviado un código de seguridad de 6 dígitos a:\n$email\n\n(Revisa tu bandeja de entrada o spam. Válido por 5 minutos)",
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -230,10 +230,6 @@ fun SmsVerificationScreen(
                     val code = uiState.fullCode
                     if (code.length < 6) {
                         viewModel.setError("Ingresa el código completo de 6 dígitos")
-                        return@PrimaryButton
-                    }
-                    if (uiState.secondsRemaining <= 0) {
-                        viewModel.setError("El código ha expirado (validez de 1 minuto). Pulsa en 'Reenviar' para generar uno nuevo.")
                         return@PrimaryButton
                     }
                     viewModel.setVerifying(true)

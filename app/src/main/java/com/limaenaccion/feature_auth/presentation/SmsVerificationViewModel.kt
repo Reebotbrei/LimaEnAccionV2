@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-private const val RESEND_SECONDS = 60 // 1 minuto de validez
+private const val RESEND_SECONDS = 60 // espera para reenviar; la validez del código (5 min) la controla el servidor
 
 data class SmsVerificationUiState(
     val codeDigits: List<String> = List(6) { "" },

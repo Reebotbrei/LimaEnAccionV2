@@ -8,6 +8,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
@@ -64,51 +65,66 @@ object DeviceLocationProvider {
      * con fallback automático a última ubicación, LocationManager y centroide de distrito de usuario.
      */
     @SuppressLint("MissingPermission")
-    suspend fun getBestLocation(context: Context): DeviceLocationResult = withContext(Dispatchers.IO) {
+    suspend fun getBestLocation(
+        context: Context,
+        // Las ubicaciones "guardadas" (lastLocation / getLastKnownLocation) pueden tener horas: se descartan
+        // si son más viejas que esto. Antes se aceptaban sin mirar la edad y el GPS "te dejaba" donde
+        // estuviste la última vez (p. ej. en casa) aunque ya estuvieras en otro lugar.
+        maxAgeMs: Long = 10 * 60_000L,
+        highAccuracyTimeoutMs: Long = 4_500L
+    ): DeviceLocationResult = withContext(Dispatchers.IO) {
         if (!hasLocationPermission(context)) {
             Log.w(TAG, "No se tienen permisos de ubicación otorgados")
             return@withContext fallbackDistrictLocation(context)
         }
 
+        fun isFresh(loc: Location?): Boolean {
+            if (loc == null || !isValidCoord(loc.latitude, loc.longitude)) return false
+            val ageMs = (SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L
+            return ageMs in 0..maxAgeMs
+        }
+
         var foundLocation: Location? = null
 
-        // 1. Intentar FusedLocationProviderClient con alta precisión activa (satelital/red)
+        // 1. Lectura actual con Fused: primero alta precisión (GPS); si no llega a tiempo (interiores),
+        //    precisión balanceada (WiFi/antenas), que responde más rápido.
         try {
             val fusedClient = LocationServices.getFusedLocationProviderClient(context)
-            val cts = CancellationTokenSource()
-
-            // Esperar hasta 4.5 segundos por una lectura satelital fresca
-            foundLocation = withTimeoutOrNull(4500L) {
-                fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token).await()
+            for ((priority, timeout) in listOf(
+                Priority.PRIORITY_HIGH_ACCURACY to highAccuracyTimeoutMs,
+                Priority.PRIORITY_BALANCED_POWER_ACCURACY to 4_000L
+            )) {
+                val cts = CancellationTokenSource()
+                val loc = withTimeoutOrNull(timeout) {
+                    fusedClient.getCurrentLocation(priority, cts.token).await()
+                }
+                if (loc == null) cts.cancel()
+                if (loc != null && isValidCoord(loc.latitude, loc.longitude)) {
+                    foundLocation = loc
+                    Log.d(TAG, "✅ Ubicación actual (prioridad $priority): ${loc.latitude}, ${loc.longitude}")
+                    break
+                }
             }
 
-            if (foundLocation != null && isValidCoord(foundLocation.latitude, foundLocation.longitude)) {
-                Log.d(TAG, "✅ Ubicación en tiempo real obtenida con getCurrentLocation: ${foundLocation.latitude}, ${foundLocation.longitude}")
-            } else {
-                // Fallback a lastLocation de Google Play Services
-                foundLocation = fusedClient.lastLocation.await()
-                if (foundLocation != null && isValidCoord(foundLocation.latitude, foundLocation.longitude)) {
-                    Log.d(TAG, "✅ Ubicación obtenida desde fusedClient.lastLocation: ${foundLocation.latitude}, ${foundLocation.longitude}")
-                }
+            // Respaldo: última ubicación de Play Services, solo si es reciente
+            if (foundLocation == null) {
+                val last = fusedClient.lastLocation.await()
+                if (isFresh(last)) foundLocation = last
             }
         } catch (e: Exception) {
             Log.w(TAG, "Aviso FusedLocationProviderClient: ${e.message}")
         }
 
-        // 2. Si falló Fused, intentar LocationManager nativo del sistema operativo
-        if (foundLocation == null || !isValidCoord(foundLocation.latitude, foundLocation.longitude)) {
+        // 2. Si falló Fused, LocationManager nativo (también solo si es reciente)
+        if (foundLocation == null) {
             try {
                 val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
                 val gpsLoc = try { lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER) } catch (_: Exception) { null }
                 val netLoc = try { lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { null }
 
-                foundLocation = when {
-                    gpsLoc != null && netLoc != null -> if (gpsLoc.time >= netLoc.time) gpsLoc else netLoc
-                    gpsLoc != null -> gpsLoc
-                    else -> netLoc
-                }
+                foundLocation = listOf(gpsLoc, netLoc).filter { isFresh(it) }.maxByOrNull { it!!.elapsedRealtimeNanos }
                 if (foundLocation != null) {
-                    Log.d(TAG, "✅ Ubicación obtenida desde LocationManager clásico: ${foundLocation.latitude}, ${foundLocation.longitude}")
+                    Log.d(TAG, "✅ Ubicación reciente desde LocationManager: ${foundLocation.latitude}, ${foundLocation.longitude}")
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Error LocationManager: ${e.message}")

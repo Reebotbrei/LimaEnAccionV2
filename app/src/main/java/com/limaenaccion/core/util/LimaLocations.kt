@@ -213,7 +213,7 @@ object LimaLocations {
             name = "San Juan de Lurigancho",
             latitude = -12.0006,
             longitude = -77.0039,
-            neighborhoods = listOf("Zárate", "Caja de Agua", "Mangomarca", "Campoy", "Canto Grande", "Bayóvar", "Mariscal Cáceres", "San Hilarión", "Las Flores", "Wiesse", OTRO_BARRIO)
+            neighborhoods = listOf("Zárate", "Caja de Agua", "Mangomarca", "Campoy", "Canto Grande", "Bayóvar", "Mariscal Cáceres", "San Hilarión", "Las Flores", OTRO_BARRIO)
         ),
         DistrictData(
             name = "San Juan de Miraflores",

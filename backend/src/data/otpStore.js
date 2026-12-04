@@ -45,6 +45,10 @@ function verificarOtp(identificador, codigoIngresado) {
         return { valido: false, mensaje: 'Superaste el límite de intentos permitidos. Solicita un nuevo código.' };
     }
 
+    if (entry.verificado) {
+        return { valido: false, mensaje: 'Este código ya fue utilizado. Solicita uno nuevo.' };
+    }
+
     if (entry.codigo !== String(codigoIngresado).trim()) {
         entry.intentosRestantes -= 1;
         return {
@@ -61,8 +65,28 @@ function consumirOtp(identificador) {
     otps.delete(String(identificador).trim().toLowerCase());
 }
 
+/**
+ * Marca el OTP como verificado y abre una ventana (por defecto 10 min) para completar la acción
+ * protegida (p. ej. crear la cuenta). El código deja de servir para volver a verificar.
+ */
+function marcarVerificado(identificador, ventanaMs = 10 * 60 * 1000) {
+    const key = String(identificador).trim().toLowerCase();
+    const entry = otps.get(key);
+    if (!entry) return;
+    entry.verificado = true;
+    entry.codigo = null;
+    entry.expiresAt = Date.now() + ventanaMs;
+}
+
+function estaVerificado(identificador) {
+    const entry = otps.get(String(identificador).trim().toLowerCase());
+    return Boolean(entry && entry.verificado && Date.now() <= entry.expiresAt);
+}
+
 module.exports = {
     guardarOtp,
     verificarOtp,
-    consumirOtp
+    consumirOtp,
+    marcarVerificado,
+    estaVerificado
 };

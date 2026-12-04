@@ -97,6 +97,9 @@ data class RegisterUiState(
                 (!neighborhood.isNullOrBlank() || (isCustomNeighborhood && customNeighborhoodText.isNotBlank()))
 }
 
+/** Validez del código de verificación del correo (debe coincidir con el backend). */
+private const val OTP_VALIDITY_MS = 5 * 60_000L
+
 class RegisterViewModel @JvmOverloads constructor(
     application: Application,
     private val authLocalRepository: AuthLocalRepository = AuthLocalRepositoryImpl(application),
@@ -112,8 +115,6 @@ class RegisterViewModel @JvmOverloads constructor(
     private var pendingUsuarioEntity: UsuarioEntity? = null
     private var pendingFirebaseUser: Usuario? = null
     private var pendingRegisterRequest: RegisterRequest? = null
-    private var currentOtpCode: String? = null
-    private var otpExpiresAt: Long = 0L
 
     // 1. Datos Personales
     fun onFullNameChange(value: String) {
@@ -228,7 +229,10 @@ class RegisterViewModel @JvmOverloads constructor(
             try {
                 // Lectura fresca (Fused + respaldos). Antes se usaba solo getLastKnownLocation, que puede
                 // devolver una posición vieja de horas atrás.
-                val best = com.limaenaccion.core.util.DeviceLocationProvider.getBestLocation(context)
+                // Para sugerir la zona se exige una ubicación de los últimos 2 minutos (hasta 10 s de espera).
+                val best = com.limaenaccion.core.util.DeviceLocationProvider.getBestLocation(
+                    context, maxAgeMs = 2 * 60_000L, highAccuracyTimeoutMs = 10_000L
+                )
                 val lastLoc: Location? = if (best.isExactGps) {
                     Location("best").apply { latitude = best.latitude; longitude = best.longitude }
                 } else null
@@ -454,28 +458,25 @@ class RegisterViewModel @JvmOverloads constructor(
     private suspend fun dispatchVerificationCode(isResend: Boolean) {
         val state = _uiState.value
         val email = state.email.trim().lowercase()
-        val phone = state.phoneNumber.trim()
-        val nombre = state.fullName.trim()
-        val dni = state.dni.trim()
-
-        var remoteCode: String? = null
 
         try {
             RetrofitClient.autoSelectReachableBackend()
             val req = SendRegisterCodeRequest(
                 email = email,
-                dni = dni,
-                fullName = nombre,
-                phoneNumber = phone
+                dni = state.dni.trim(),
+                fullName = state.fullName.trim(),
+                phoneNumber = state.phoneNumber.trim()
             )
             val resp = RetrofitClient.instance.sendRegisterCode(req)
-            if (resp.status == "success") {
-                remoteCode = resp.data?.debugCode
-                Log.d("REGISTER_OTP", "✅ Código recibido del backend (enviado por Gmail): $remoteCode")
+            if (resp.status != "success") {
+                showRegisterError(resp.message.ifBlank { "No se pudo enviar el código de verificación." })
+                return
             }
+            // El código NO llega a la app: solo al correo del usuario.
+            Log.d("REGISTER_OTP", "✅ Código de verificación enviado al correo")
         } catch (e: retrofit2.HttpException) {
             val errorBody = e.response()?.errorBody()?.string()
-            Log.e("REGISTER_OTP", "Http error ${e.code()}: $errorBody")
+            Log.e("REGISTER_OTP", "Http error ${e.code()}")
             if (e.code() == 409) {
                 val msg = if (errorBody?.contains("correo", ignoreCase = true) == true) {
                     "Este correo electrónico ya está registrado en Lima en Acción"
@@ -490,26 +491,35 @@ class RegisterViewModel @JvmOverloads constructor(
                 )
                 return
             }
+            showRegisterError(parseServerMessage(errorBody) ?: "No se pudo enviar el código de verificación. Inténtalo de nuevo.")
+            return
         } catch (e: Exception) {
-            Log.w("REGISTER_OTP", "Backend no disponible (${e.message}). Generando código local para entorno offline.")
+            // Sin servidor no hay forma de verificar el correo: no se genera ningún código local.
+            Log.w("REGISTER_OTP", "Backend no disponible: ${e.message}")
+            showRegisterError("No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.")
+            return
         }
-
-        // Si no se obtuvo código del backend, generar código local aleatorio de 6 dígitos
-        val finalCode = remoteCode ?: (100000..999999).random().toString()
-        currentOtpCode = finalCode
-        otpExpiresAt = System.currentTimeMillis() + 60_000L // 1 minuto (60 segundos)
 
         _uiState.value = _uiState.value.copy(
             isLoading = false,
-            generatedOtpCode = finalCode,
-            otpExpiresAt = otpExpiresAt,
+            generalError = null,
+            otpExpiresAt = System.currentTimeMillis() + OTP_VALIDITY_MS,
             simulatedSmsNotice = null,
             registrationFinished = true
         )
     }
 
+    private fun showRegisterError(message: String) {
+        _uiState.value = _uiState.value.copy(isLoading = false, generalError = "❌ $message")
+    }
+
+    private fun parseServerMessage(errorBody: String?): String? = try {
+        errorBody?.let { org.json.JSONObject(it).optString("message").takeIf { m -> m.isNotBlank() } }
+    } catch (_: Exception) { null }
+
     /**
-     * Valida el código OTP de 6 dígitos y, SI ES CORRECTO, crea el usuario en las 3 capas
+     * Valida el código con el backend (única fuente de verdad) y, SOLO si es correcto, crea la cuenta.
+     * No hay validación local ni respaldo offline: así no se puede saltar la verificación del correo.
      */
     fun verifyCodeAndRegister(enteredCode: String, onResult: (Boolean, String?) -> Unit) {
         val state = _uiState.value
@@ -520,126 +530,65 @@ class RegisterViewModel @JvmOverloads constructor(
             return
         }
 
-        if (System.currentTimeMillis() > otpExpiresAt) {
-            onResult(false, "El código ha expirado (validez de 1 minuto). Pulsa en 'Reenviar' para generar uno nuevo.")
+        val localEntity = pendingUsuarioEntity
+        if (localEntity == null) {
+            onResult(false, "Error en los datos de registro. Inténtalo nuevamente.")
             return
         }
 
         _uiState.value = _uiState.value.copy(isLoading = true)
 
         viewModelScope.launch {
-            var isValid = false
-            var errorMsg: String? = null
-
-            // 1. Validar contra el backend si está disponible
-            try {
+            // 1. Verificar el código en el servidor
+            val verifyError: String? = try {
                 RetrofitClient.autoSelectReachableBackend()
-                val verifyReq = VerifyResetCodeRequest(
-                    email = state.email.trim().lowercase(),
-                    code = trimmedCode
+                val resp = RetrofitClient.instance.verifyRegisterCode(
+                    VerifyResetCodeRequest(email = state.email.trim().lowercase(), code = trimmedCode)
                 )
-                val resp = RetrofitClient.instance.verifyRegisterCode(verifyReq)
-                if (resp.status == "success") {
-                    isValid = true
-                } else {
-                    errorMsg = resp.message
-                }
+                if (resp.status == "success") null else resp.message.ifBlank { "Código de verificación incorrecto" }
+            } catch (e: retrofit2.HttpException) {
+                parseServerMessage(e.response()?.errorBody()?.string()) ?: "Código de verificación incorrecto"
             } catch (e: Exception) {
-                Log.w("REGISTER_OTP", "Backend no respondió verificación (${e.message}). Verificando localmente.")
-                if (trimmedCode == currentOtpCode) {
-                    isValid = true
-                } else {
-                    errorMsg = "Código de verificación incorrecto"
-                }
+                Log.w("REGISTER_OTP", "Backend no respondió verificación: ${e.message}")
+                "No se pudo conectar con el servidor para verificar el código. Inténtalo de nuevo."
             }
 
-            // Validar también si coincide con el código emitido
-            if (!isValid && trimmedCode == currentOtpCode) {
-                isValid = true
-                errorMsg = null
-            }
-
-            if (!isValid) {
+            if (verifyError != null) {
                 _uiState.value = _uiState.value.copy(isLoading = false)
-                onResult(false, errorMsg ?: "Código de verificación incorrecto")
+                onResult(false, verifyError)
                 return@launch
             }
 
-            // ── CÓDIGO VALIDADO CON ÉXITO: PROCEDER A CREAR EN LAS 3 CAPAS ──
-            val fbUser = pendingFirebaseUser
-            val apiReq = pendingRegisterRequest
-            val localEntity = pendingUsuarioEntity
-
-            if (fbUser == null || apiReq == null || localEntity == null) {
-                _uiState.value = _uiState.value.copy(isLoading = false)
-                onResult(false, "Error en los datos de registro. Inténtalo nuevamente.")
-                return@launch
+            // 2. Crear la cuenta en el backend (que además la guarda en Firestore) y en la caché local.
+            //    El backend solo acepta el registro si el correo acaba de verificarse.
+            when (val result = authLocalRepository.registerUser(localEntity)) {
+                is AuthActionResult.Success -> {
+                    Log.d("REGISTER_FLOW", "✅ Usuario registrado tras verificar su correo")
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isOtpVerified = true,
+                        registrationCompletedSuccessfully = true
+                    )
+                    onResult(true, null)
+                }
+                is AuthActionResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    onResult(false, result.message)
+                }
             }
-
-            // Registrar en Backend y Firestore mediante el repositorio unificado
-            try {
-                usuarioRepository.registrarUsuario(fbUser)
-                Log.d("REGISTER_FLOW", "✅ Usuario registrado en Backend y Firebase Firestore")
-            } catch (e: Exception) {
-                Log.w("REGISTER_FLOW", "⚠️ Error al registrar usuario (${e.message})")
-            }
-
-            // Guardar en SQLite Room local para sesión y soporte offline
-            authLocalRepository.registerUser(localEntity)
-            Log.d("REGISTER_FLOW", "✅ Usuario registrado en SQLite Room cache local")
-
-            _uiState.value = _uiState.value.copy(
-                isLoading = false,
-                isOtpVerified = true,
-                registrationCompletedSuccessfully = true
-            )
-            onResult(true, null)
         }
     }
 
     /**
-     * Reenvío del código OTP (solamente permitido tras cumplirse el minuto)
+     * Reenvío del código (permitido cuando vence el contador)
      */
     fun resendRegistrationCode(onResult: (Boolean, String?) -> Unit) {
         if (_uiState.value.isLoading) return
         _uiState.value = _uiState.value.copy(isLoading = true)
         viewModelScope.launch {
-            try {
-                dispatchVerificationCode(isResend = true)
-                onResult(true, null)
-            } catch (e: Exception) {
-                onResult(false, e.message)
-            }
-        }
-    }
-
-    private fun showSmsSystemNotification(context: Context, phoneNumber: String, code: String) {
-        try {
-            val channelId = "lima_sms_otp_channel"
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    channelId,
-                    "SMS Seguridad Lima en Acción",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Códigos de verificación por SMS"
-                }
-                notificationManager.createNotificationChannel(channel)
-            }
-            val builder = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle("SMS Seguridad (Lima en Acción)")
-                .setContentText("Código de activación: $code (Válido 1 min)")
-                .setStyle(
-                    NotificationCompat.BigTextStyle()
-                        .bigText("Tu código de verificación SMS para el celular $phoneNumber es: $code. Válido durante 1 minuto.")
-                )
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-            notificationManager.notify(1002, builder.build())
-        } catch (e: Exception) {
-            Log.w("SMS_NOTIFICATION", "No se pudo emitir notificación del sistema: ${e.message}")
+            dispatchVerificationCode(isResend = true)
+            val error = _uiState.value.generalError
+            onResult(error == null, error?.removePrefix("❌ "))
         }
     }
 

@@ -407,7 +407,7 @@ val StringsSpanish = Strings(
     registerSectionResidence = "ZONA DE RESIDENCIA",
     registerDistrictPlaceholder = "Selecciona tu distrito *",
     registerNeighborhoodPlaceholder = "Selecciona tu urbanización o barrio *",
-    registerSubmitBtn = "Registrarme y verificar SMS",
+    registerSubmitBtn = "Registrarme y verificar correo",
     registerAlreadyHaveAccount = "¿Ya tienes una cuenta? ",
     registerLoginLink = "Inicia sesión",
 
@@ -604,7 +604,7 @@ val StringsEnglish = Strings(
     registerSectionResidence = "RESIDENCE ZONE",
     registerDistrictPlaceholder = "Select your district *",
     registerNeighborhoodPlaceholder = "Select your neighborhood *",
-    registerSubmitBtn = "Sign up & verify via SMS",
+    registerSubmitBtn = "Sign up & verify email",
     registerAlreadyHaveAccount = "Already have an account? ",
     registerLoginLink = "Log in",
 

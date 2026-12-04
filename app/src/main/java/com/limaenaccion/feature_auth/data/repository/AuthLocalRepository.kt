@@ -108,12 +108,9 @@ class AuthLocalRepositoryImpl(
                 Log.w("AUTH_NODE", "⚠️ [NODE.JS API] Registro rechazado (${e.code()}): $errorMsg")
                 AuthActionResult.Error(errorMsg, field)
             } catch (e: Exception) {
-                // Respaldo local en SQLite únicamente cuando no hay conexión de red con el servidor
-                Log.w("AUTH_NODE", "⚠️ [NODE.JS API] Sin conexión al servidor (${e.message}). Guardando en SQLite local.")
-                sqliteHelper.guardarUsuario(usuario)
-                usuarioDao.guardarUsuario(usuario)
-                SessionManager.startTransientSession(usuario)
-                AuthActionResult.Success(usuario, syncedWithNodeApi = false)
+                // Sin servidor NO se crea la cuenta: el registro exige que el backend haya verificado el correo.
+                Log.w("AUTH_NODE", "⚠️ [NODE.JS API] Sin conexión al servidor (${e.message}). Registro cancelado.")
+                AuthActionResult.Error("No se pudo conectar con el servidor para crear tu cuenta. Inténtalo de nuevo.")
             }
         }
 
