@@ -5,3 +5,4 @@ npm-debug.log*
 
 # Cachés locales con datos de usuarios/reportes (no versionar)
 src/data/usuarios.json
+src/data/usuarios.cache.json

@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const FILE_PATH = path.join(__dirname, 'usuarios.json');
+// Caché local de usuarios. Se renombró desde 'usuarios.json' para no reutilizar la copia antigua
+// que quedó en el servidor de Azure (el deploy por zip no borra archivos viejos).
+const FILE_PATH = path.join(__dirname, 'usuarios.cache.json');
 
 const FIRESTORE_PROJECT_ID = 'limaenaccion';
 const FIRESTORE_API_KEY = 'AIzaSyDAgMG-MtSkNAh6nVl-Uz74n3zFgobXGLA';
@@ -166,7 +168,7 @@ function guardarUsuariosEnDisco(usuarios) {
 
 /**
  * Sincroniza bidireccionalmente con Firebase Cloud Firestore en tiempo real.
- * Si Firestore responde con éxito, actualiza usuarios.json.
+ * Si Firestore responde con éxito, actualiza usuarios.cache.json.
  * Si no hay conexión o falla la red, recurre a la copia local en disco.
  */
 async function sincronizarConFirestore() {
@@ -187,7 +189,7 @@ async function sincronizarConFirestore() {
         const docs = data.documents || [];
         const usuariosRemotos = docs.map(docToUsuario).filter(Boolean);
 
-        // Guardar la versión limpia y fresca de la nube en usuarios.json
+        // Guardar la versión limpia y fresca de la nube en usuarios.cache.json
         guardarUsuariosEnDisco(usuariosRemotos);
         console.log(`[FIREBASE SYNC] 🔄 Sincronización exitosa con Firebase Cloud Firestore: ${usuariosRemotos.length} usuarios activos.`);
         return usuariosRemotos;
@@ -310,7 +312,7 @@ module.exports = {
         if (!correoOrDni) return null;
         const clave = String(correoOrDni).trim().toLowerCase();
 
-        // 1. Actualizar localmente en usuarios.json
+        // 1. Actualizar localmente en usuarios.cache.json
         const usuarios = leerUsuariosDesdeDisco();
         const index = usuarios.findIndex(u => {
             const email1 = (u.correo || '').trim().toLowerCase();
@@ -359,7 +361,7 @@ module.exports = {
         if (!correoOrDni) return false;
         const clave = String(correoOrDni).trim().toLowerCase();
 
-        // 1. Eliminar localmente de usuarios.json
+        // 1. Eliminar localmente de usuarios.cache.json
         let usuarios = leerUsuariosDesdeDisco();
         const initialLength = usuarios.length;
         usuarios = usuarios.filter(u => {
