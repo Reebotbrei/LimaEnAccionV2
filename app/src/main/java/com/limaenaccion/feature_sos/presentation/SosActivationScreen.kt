@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_sos.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -196,11 +197,11 @@ fun SosActivationScreen(
                         .fillMaxWidth()
                         .height(54.dp)
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color(0xFFDC2626))
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = LocalSemanticColors.current.danger)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         strings.sosCancelTap,
-                        color = Color(0xFFDC2626),
+                        color = LocalSemanticColors.current.danger,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )

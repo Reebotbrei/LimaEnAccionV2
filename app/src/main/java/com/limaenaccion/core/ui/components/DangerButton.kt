@@ -1,5 +1,6 @@
 package com.limaenaccion.core.ui.components
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,8 +18,8 @@ fun DangerButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = Color(0xFFFEE2E2),
-    contentColor: Color = Color(0xFFDC2626)
+    containerColor: Color = LocalSemanticColors.current.dangerContainer,
+    contentColor: Color = LocalSemanticColors.current.danger
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),

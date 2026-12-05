@@ -1,5 +1,8 @@
 package com.limaenaccion.feature_alerts.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -11,13 +14,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.limaenaccion.feature_alerts.data.model.IncidentType
 
-fun IncidentType.color(): Color = when (this) {
-    IncidentType.ROBO -> Color(0xFFDC2626)
-    IncidentType.ACTIVIDAD_INUSUAL -> Color(0xFF7C3AED)
-    IncidentType.INCENDIO -> Color(0xFFD97706)
-    IncidentType.MEDICO, IncidentType.EMERGENCIA_MEDICA -> Color(0xFF2563EB)
-    IncidentType.ACCIDENTE -> Color(0xFF9333EA)
-    IncidentType.VANDALISMO -> Color(0xFF475569)
+/** Color del tipo según el tema activo (en modo daltónico usa la paleta accesible WCAG 2.2). */
+@Composable
+@ReadOnlyComposable
+fun IncidentType.color(): Color {
+    val c = LocalSemanticColors.current
+    return when (this) {
+        IncidentType.ROBO -> c.robo
+        IncidentType.ACTIVIDAD_INUSUAL -> c.sospechoso
+        IncidentType.INCENDIO -> c.incendio
+        IncidentType.MEDICO, IncidentType.EMERGENCIA_MEDICA -> c.medico
+        IncidentType.ACCIDENTE -> c.accidente
+        IncidentType.VANDALISMO -> c.vandalismo
+    }
 }
 
 fun IncidentType.icon(): ImageVector = when (this) {

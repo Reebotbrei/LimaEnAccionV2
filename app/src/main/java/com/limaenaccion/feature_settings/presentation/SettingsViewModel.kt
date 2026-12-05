@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
-    // Pref #1 - Tema ("Sistema", "Claro", "Oscuro", "Daltonico")
+    // Pref #1 - Tema ("Sistema", "Claro", "Oscuro", "Daltonico", "AltoContraste")
     val theme: String = "Sistema",
     // Pref #2 - Idioma ("ES", "EN")
     val language: String = "ES",

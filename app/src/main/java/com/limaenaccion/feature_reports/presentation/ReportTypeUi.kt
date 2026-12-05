@@ -1,5 +1,8 @@
 package com.limaenaccion.feature_reports.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CarCrash
 import androidx.compose.material.icons.filled.DirectionsRun
@@ -20,11 +23,17 @@ fun ReportType.icon(): ImageVector = when (this) {
     ReportType.VANDALISMO -> Icons.Filled.Handyman
 }
 
-fun ReportType.color(): Color = when (this) {
-    ReportType.ROBO -> Color(0xFFDC2626)
-    ReportType.SOSPECHOSO -> Color(0xFF7C3AED)
-    ReportType.EMERGENCIA_MEDICA -> Color(0xFF2563EB)
-    ReportType.INCENDIO -> Color(0xFFD97706)
-    ReportType.ACCIDENTE -> Color(0xFF0891B2)
-    ReportType.VANDALISMO -> Color(0xFF64748B)
+/** Color del tipo según el tema activo; mismos colores que IncidentType para que el reporte y la alerta coincidan. */
+@Composable
+@ReadOnlyComposable
+fun ReportType.color(): Color {
+    val c = LocalSemanticColors.current
+    return when (this) {
+        ReportType.ROBO -> c.robo
+        ReportType.SOSPECHOSO -> c.sospechoso
+        ReportType.EMERGENCIA_MEDICA -> c.medico
+        ReportType.INCENDIO -> c.incendio
+        ReportType.ACCIDENTE -> c.accidente
+        ReportType.VANDALISMO -> c.vandalismo
+    }
 }

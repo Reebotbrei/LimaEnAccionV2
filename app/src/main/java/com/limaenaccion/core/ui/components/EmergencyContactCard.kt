@@ -1,5 +1,6 @@
 package com.limaenaccion.core.ui.components
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,7 +53,7 @@ fun EmergencyContactCard(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = null,
-                            tint = Color(0xFFB45309), // Ámbar de alto contraste
+                            tint = LocalSemanticColors.current.warning, // Ámbar de alto contraste
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -60,7 +61,7 @@ fun EmergencyContactCard(
                             text = strings.primaryContactBadge,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFB45309)
+                            color = LocalSemanticColors.current.warning
                         )
                     }
                 }

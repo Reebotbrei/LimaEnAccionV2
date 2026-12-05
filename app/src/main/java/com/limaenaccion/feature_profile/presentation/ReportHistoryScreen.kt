@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_profile.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -140,7 +141,7 @@ private fun ReportHistoryCard(report: ReportHistoryItem) {
 private fun StatusBadge(status: ReportReviewStatus) {
     val (bg, fg) = when (status) {
         ReportReviewStatus.VERIFICADO -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        ReportReviewStatus.EN_REVISION -> Color(0xFFFEF3C7) to Color(0xFFB45309)
+        ReportReviewStatus.EN_REVISION -> LocalSemanticColors.current.warningContainer to LocalSemanticColors.current.warning
         ReportReviewStatus.RESUELTO -> Color(0xFFDBEAFE) to Color(0xFF1D4ED8)
     }
     Surface(shape = RoundedCornerShape(50), color = bg) {

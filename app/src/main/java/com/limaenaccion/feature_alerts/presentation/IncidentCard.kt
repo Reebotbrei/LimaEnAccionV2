@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_alerts.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
@@ -151,9 +152,9 @@ fun IncidentCard(
 
                     // Badge de Estado del Incidente (🟡 Reportado | 🔵 En atención | 🟢 Resuelto)
                     val (statusBg, statusFg) = when (incident.incidentStatus) {
-                        IncidentStatus.REPORTADO -> Color(0xFFD97706).copy(alpha = 0.16f) to Color(0xFFD97706)
-                        IncidentStatus.EN_ATENCION -> Color(0xFF2563EB).copy(alpha = 0.16f) to Color(0xFF2563EB)
-                        IncidentStatus.RESUELTO -> Color(0xFF16A34A).copy(alpha = 0.16f) to Color(0xFF16A34A)
+                        IncidentStatus.REPORTADO -> LocalSemanticColors.current.statusReportado.copy(alpha = 0.16f) to LocalSemanticColors.current.statusReportado
+                        IncidentStatus.EN_ATENCION -> LocalSemanticColors.current.statusEnAtencion.copy(alpha = 0.16f) to LocalSemanticColors.current.statusEnAtencion
+                        IncidentStatus.RESUELTO -> LocalSemanticColors.current.statusResuelto.copy(alpha = 0.16f) to LocalSemanticColors.current.statusResuelto
                     }
 
                     Surface(

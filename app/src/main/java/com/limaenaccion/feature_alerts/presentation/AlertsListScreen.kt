@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_alerts.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -152,7 +153,7 @@ fun AlertsListScreen(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF16A34A))
+                            .background(LocalSemanticColors.current.success)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(

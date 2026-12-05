@@ -14,7 +14,8 @@ import androidx.compose.ui.graphics.Color
 enum class AppThemeMode {
     LIGHT,
     DARK,
-    COLORBLIND
+    COLORBLIND,
+    HIGH_CONTRAST
 }
 
 val LocalAppThemeMode = staticCompositionLocalOf { AppThemeMode.LIGHT }
@@ -77,18 +78,46 @@ private val ColorblindColors = lightColorScheme(
     tertiary = AccessibleIntenseBlue,
     tertiaryContainer = ColorblindPrimaryLight,
     onTertiaryContainer = AccessibleIntenseBlue,
-    error = AccessibleIntenseBlue,               // SOLO EN MODO DALTÓNICO: El botón de llamada es AZUL INTENSO
+    // Error/peligro en granate oscuro (10.9:1): se distingue del azul primario en todos los tipos de daltonismo
+    error = ColorblindSemanticColors.danger,
     onError = SurfaceWhite,
-    errorContainer = ColorblindPrimaryLight,
-    onErrorContainer = AccessibleIntenseBlue,
+    errorContainer = ColorblindSemanticColors.dangerContainer,
+    onErrorContainer = ColorblindSemanticColors.onDangerContainer,
     background = BackgroundGray,
     onBackground = Color(0xFF111827),
     surface = SurfaceWhite,
     onSurface = Color(0xFF111827),
     surfaceVariant = Color(0xFFF3F4F6),
-    onSurfaceVariant = Color(0xFF4B5563),
-    outline = Color(0xFFD1D5DB),
-    outlineVariant = Color(0xFFD1D5DB)
+    onSurfaceVariant = Color(0xFF4B5563),          // 7.6:1
+    outline = Color(0xFF767676),                   // bordes de campos 4.5:1 (WCAG 1.4.11 pide ≥ 3:1)
+    outlineVariant = Color(0xFFD1D5DB)             // solo divisores decorativos
+)
+
+private val HighContrastColors = darkColorScheme(
+    primary = HighContrastYellow,                 // 13.4:1 sobre el fondo
+    onPrimary = Color(0xFF000000),                // 15:1 sobre amarillo
+    primaryContainer = Color(0xFF2A2400),
+    onPrimaryContainer = HighContrastYellow,      // 11.1:1
+    secondary = HighContrastCyan,
+    onSecondary = Color(0xFF000000),
+    secondaryContainer = Color(0xFF00363D),
+    onSecondaryContainer = HighContrastCyan,
+    tertiary = HighContrastCyan,
+    onTertiary = Color(0xFF000000),
+    tertiaryContainer = Color(0xFF00363D),
+    onTertiaryContainer = HighContrastCyan,
+    error = HighContrastSemanticColors.danger,
+    onError = Color(0xFF000000),
+    errorContainer = HighContrastSemanticColors.dangerContainer,
+    onErrorContainer = HighContrastSemanticColors.onDangerContainer,
+    background = HighContrastBackground,
+    onBackground = Color(0xFFFFFFFF),             // 18.7:1
+    surface = Color(0xFF1E1E1E),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF2A2A2A),
+    onSurfaceVariant = Color(0xFFE0E0E0),         // 12.6:1
+    outline = HighContrastCyan,                   // bordes cian 12:1 (WCAG 1.4.11)
+    outlineVariant = HighContrastCyan
 )
 
 @Composable
@@ -102,16 +131,23 @@ fun LimaEnAccionTheme(
         "oscuro" -> AppThemeMode.DARK
         "claro" -> AppThemeMode.LIGHT
         "daltonico", "daltónico" -> AppThemeMode.COLORBLIND
+        "altocontraste", "alto contraste" -> AppThemeMode.HIGH_CONTRAST
         else -> if (systemDark) AppThemeMode.DARK else AppThemeMode.LIGHT
     }
     val colorScheme = when (themeMode) {
         AppThemeMode.DARK -> DarkColors
         AppThemeMode.LIGHT -> LightColors
         AppThemeMode.COLORBLIND -> ColorblindColors
+        AppThemeMode.HIGH_CONTRAST -> HighContrastColors
     }
 
     CompositionLocalProvider(
         LocalAppThemeMode provides themeMode,
+        LocalSemanticColors provides when (themeMode) {
+            AppThemeMode.COLORBLIND -> ColorblindSemanticColors
+            AppThemeMode.HIGH_CONTRAST -> HighContrastSemanticColors
+            else -> NormalSemanticColors
+        },
         // Quita el fondo amarillo que Android pinta en los campos autocompletados
         // (el autocompletado sigue funcionando, solo se oculta el resaltado).
         LocalAutofillHighlightBrush provides SolidColor(Color.Transparent)

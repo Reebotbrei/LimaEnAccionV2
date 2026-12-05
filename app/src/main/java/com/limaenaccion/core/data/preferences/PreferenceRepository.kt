@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface PreferencesRepository {
 
-    // Pref #1 — Tema ("Sistema", "Claro", "Oscuro", "Daltonico")
+    // Pref #1 — Tema ("Sistema", "Claro", "Oscuro", "Daltonico", "AltoContraste")
     val theme: Flow<String>
     suspend fun setTheme(theme: String)
 

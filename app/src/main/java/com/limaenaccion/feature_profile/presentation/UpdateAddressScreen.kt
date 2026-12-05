@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_profile.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,9 +53,9 @@ fun UpdateAddressScreen(
             Text("Tu zona define qué alertas vecinales consideramos cercanas a ti.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(16.dp))
 
-            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFFEF3C7), border = BorderStroke(1.dp, Color(0xFFF59E0B))) {
+            Surface(shape = RoundedCornerShape(12.dp), color = LocalSemanticColors.current.warningContainer, border = BorderStroke(1.dp, LocalSemanticColors.current.warningBorder)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = LocalSemanticColors.current.warning, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         buildAnnotatedString {
@@ -63,7 +64,7 @@ fun UpdateAddressScreen(
                             append(".")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF92400E)
+                        color = LocalSemanticColors.current.onWarningContainer
                     )
                 }
             }

@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_settings.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -78,10 +79,10 @@ fun SettingsScreen(
         // ==========================================
         SectionHeader(strings.sectionAppearance)
 
-        // Pref #1: Tema (Claro, Oscuro, Daltónico, Sistema)
+        // Pref #1: Tema (Claro, Oscuro, Daltónico, Alto contraste, Sistema)
         SettingSegmentedRow(
             title = strings.appTheme,
-            options = listOf("Sistema", "Claro", "Oscuro", "Daltonico"),
+            options = listOf("Sistema", "Claro", "Oscuro", "Daltonico", "AltoContraste"),
             selectedOption = uiState.theme,
             onOptionSelected = viewModel::onThemeChange,
             labelProvider = {
@@ -90,6 +91,7 @@ fun SettingsScreen(
                     "Claro" -> strings.themeLight
                     "Oscuro" -> strings.themeDark
                     "Daltonico" -> strings.themeColorblind
+                    "AltoContraste" -> strings.themeHighContrast
                     else -> it
                 }
             }
@@ -313,8 +315,8 @@ fun SettingsScreen(
         DangerButton(
             text = strings.deleteAccountBtn,
             onClick = viewModel::onDeleteAccountClicked,
-            containerColor = Color(0xFFFDE8E8),
-            contentColor = Color(0xFF991B1B)
+            containerColor = LocalSemanticColors.current.dangerContainer,
+            contentColor = LocalSemanticColors.current.onDangerContainer
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -330,7 +332,7 @@ fun SettingsScreen(
             text = { Text(strings.logoutDialogText) },
             confirmButton = {
                 TextButton(onClick = { viewModel.onDismissLogoutDialog(); onLogoutConfirmed() }) {
-                    Text(strings.logoutConfirmBtn, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                    Text(strings.logoutConfirmBtn, color = LocalSemanticColors.current.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = { TextButton(onClick = viewModel::onDismissLogoutDialog) { Text(strings.cancelBtn) } }
@@ -356,11 +358,11 @@ fun SettingsScreen(
     if (uiState.showDeleteAccountDialog) {
         AlertDialog(
             onDismissRequest = viewModel::onDismissDeleteAccountDialog,
-            title = { Text(strings.deleteDialogTitle, color = Color(0xFF991B1B), fontWeight = FontWeight.Bold) },
+            title = { Text(strings.deleteDialogTitle, color = LocalSemanticColors.current.onDangerContainer, fontWeight = FontWeight.Bold) },
             text = { Text(strings.deleteDialogText) },
             confirmButton = {
                 TextButton(onClick = { viewModel.onConfirmDeleteAccount(onLogoutConfirmed) }) {
-                    Text(strings.deleteConfirmBtn, color = Color(0xFF991B1B), fontWeight = FontWeight.Bold)
+                    Text(strings.deleteConfirmBtn, color = LocalSemanticColors.current.onDangerContainer, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = { TextButton(onClick = viewModel::onDismissDeleteAccountDialog) { Text(strings.cancelBtn) } }

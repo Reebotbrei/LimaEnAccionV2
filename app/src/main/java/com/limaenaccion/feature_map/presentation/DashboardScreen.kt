@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_map.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -112,7 +113,7 @@ fun DashboardScreen(
                 Button(
                     onClick = onSosClick,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    colors = ButtonDefaults.buttonColors(containerColor = LocalSemanticColors.current.danger),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Filled.Bolt, contentDescription = null, tint = Color.White)

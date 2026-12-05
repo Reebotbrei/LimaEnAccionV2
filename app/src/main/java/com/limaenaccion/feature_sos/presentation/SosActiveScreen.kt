@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_sos.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -73,9 +74,10 @@ fun SosActiveScreen(
     }
 
     // Adaptación a Modo Silencioso (Pantalla oscura atenuada anti-delación)
-    val rootBackground = if (uiState.isSilentMode) Color(0xFF0F172A) else Color(0xFF7F1D1D)
-    val cardBackground = if (uiState.isSilentMode) Color(0xFF1E293B) else Color(0xFF991B1B)
-    val cardBorder = if (uiState.isSilentMode) Color(0xFF334155) else Color(0xFFB91C1C)
+    val sem = LocalSemanticColors.current
+    val rootBackground = if (uiState.isSilentMode) Color(0xFF0F172A) else sem.sosBackground
+    val cardBackground = if (uiState.isSilentMode) Color(0xFF1E293B) else sem.sosCard
+    val cardBorder = if (uiState.isSilentMode) Color(0xFF334155) else sem.sosCardBorder
 
     Box(
         modifier = Modifier
@@ -268,7 +270,7 @@ fun SosActiveScreen(
                         description = "Coordenadas: ${uiState.latitude}, ${uiState.longitude} (${uiState.addressDesc})",
                         isCompleted = true,
                         isLoading = false,
-                        accentColor = Color(0xFF22C55E)
+                        accentColor = sem.sosOk
                     )
 
                     HorizontalDivider(
@@ -295,7 +297,7 @@ fun SosActiveScreen(
                         isCompleted = serverCompleted,
                         isLoading = serverLoading,
                         isError = serverError,
-                        accentColor = if (serverError) Color(0xFFF87171) else Color(0xFF38BDF8)
+                        accentColor = if (serverError) sem.sosError else sem.sosInfo
                     )
 
                     if (serverError) {
@@ -349,9 +351,9 @@ fun SosActiveScreen(
                         isLoading = contactsLoading,
                         isError = noContacts,
                         accentColor = when {
-                            noContacts -> Color(0xFFF87171)
-                            contactsCompleted -> Color(0xFF22C55E)
-                            else -> Color(0xFFFBBF24)
+                            noContacts -> sem.sosError
+                            contactsCompleted -> sem.sosOk
+                            else -> sem.sosPending
                         }
                     )
 
@@ -401,7 +403,7 @@ fun SosActiveScreen(
                         context.startActivity(dialIntent)
                     } catch (_: Exception) {}
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                colors = ButtonDefaults.buttonColors(containerColor = sem.sosCallContactButton),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -450,7 +452,7 @@ fun SosActiveScreen(
                     } catch (_: Exception) {}
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (uiState.isSilentMode) Color(0xFFB91C1C) else Color(0xFFDC2626)
+                    containerColor = if (uiState.isSilentMode) Color(0xFFB91C1C) else sem.sosPoliceButton
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -499,7 +501,7 @@ fun SosActiveScreen(
                         val dialIntent = Intent(Intent.ACTION_DIAL).apply { data = Uri.parse("tel:106") }
                         try { context.startActivity(dialIntent) } catch (_: Exception) {}
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                    colors = ButtonDefaults.buttonColors(containerColor = sem.sosSamuButton),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -515,7 +517,7 @@ fun SosActiveScreen(
                         val dialIntent = Intent(Intent.ACTION_DIAL).apply { data = Uri.parse("tel:116") }
                         try { context.startActivity(dialIntent) } catch (_: Exception) {}
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C)),
+                    colors = ButtonDefaults.buttonColors(containerColor = sem.sosFireButton),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -543,7 +545,7 @@ fun SosActiveScreen(
                     } catch (_: Exception) {}
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (uiState.isSilentMode) Color(0xFF334155) else Color(0xFF6B21A8)
+                    containerColor = if (uiState.isSilentMode) Color(0xFF334155) else sem.sosDeactivateDemoButton
                 ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -587,7 +589,7 @@ fun SosActiveScreen(
             ) {
                 Text(
                     strings.deactivateAlertBtn,
-                    color = Color(0xFFDC2626),
+                    color = sem.danger,
                     fontWeight = FontWeight.ExtraBold,
                     style = MaterialTheme.typography.titleMedium
                 )

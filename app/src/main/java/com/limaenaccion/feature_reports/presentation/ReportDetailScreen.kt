@@ -1,5 +1,6 @@
 package com.limaenaccion.feature_reports.presentation
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.ImageDecoder
@@ -179,9 +180,9 @@ fun ReportDetailsScreen(
         ) {
             // AVISO DE SEGURIDAD CRÍTICO (No te expongas)
             Surface(
-                color = Color(0xFFFEF3C7),
+                color = LocalSemanticColors.current.warningContainer,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                border = BorderStroke(1.dp, LocalSemanticColors.current.warningBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -191,14 +192,14 @@ fun ReportDetailsScreen(
                     Icon(
                         Icons.Filled.Shield,
                         contentDescription = null,
-                        tint = Color(0xFFB45309),
+                        tint = LocalSemanticColors.current.warning,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         strings.reportSafetyNotice,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF78350F),
+                        color = LocalSemanticColors.current.onWarningContainer,
                         fontWeight = FontWeight.Medium
                     )
                 }

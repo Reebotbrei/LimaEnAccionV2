@@ -1,5 +1,6 @@
 package com.limaenaccion.core.ui.components
 
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -111,9 +112,9 @@ fun TermsAndConditionsSheet(
                     title = "1. Naturaleza Cívica y Deslinde de Emergencia",
                     content = "Lima en Acción es una plataforma comunitaria diseñada para fomentar la vigilancia ciudadana y la alerta temprana entre vecinos de Lima Metropolitana.\n\n" +
                             "⚠️ IMPORTANTE: Esta aplicación NO sustituye a los servicios públicos oficiales de respuesta del Estado. Ante emergencias graves con riesgo de vida, debes llamar inmediatamente a la Central 105 de la Policía Nacional del Perú, al 116 de los Bomberos o al 106 del SAMU.",
-                    cardColor = Color(0xFFFEF3C7),
-                    borderColor = Color(0xFFF59E0B),
-                    textColor = Color(0xFF92400E)
+                    cardColor = LocalSemanticColors.current.warningContainer,
+                    borderColor = LocalSemanticColors.current.warningBorder,
+                    textColor = LocalSemanticColors.current.onWarningContainer
                 )
 
                 TermsSection(

@@ -32,6 +32,7 @@ import com.limaenaccion.core.ui.theme.AppThemeMode
 import com.limaenaccion.core.ui.theme.BrandForestDark
 import com.limaenaccion.core.ui.theme.ColorblindDeepNavy
 import com.limaenaccion.core.ui.theme.LocalAppThemeMode
+import com.limaenaccion.core.ui.theme.HighContrastYellow
 
 enum class LogoVariant {
     PIN_ONLY,       // Solo el pin de geolocalización (transparente)
@@ -60,26 +61,28 @@ fun AppLogo(
     @DrawableRes
     val squircleRes = when (themeMode) {
         AppThemeMode.LIGHT -> R.drawable.ic_app_logo_light
-        AppThemeMode.DARK -> R.drawable.ic_app_logo_dark
+        AppThemeMode.DARK, AppThemeMode.HIGH_CONTRAST -> R.drawable.ic_app_logo_dark
         AppThemeMode.COLORBLIND -> R.drawable.ic_app_logo_colorblind
     }
 
     @DrawableRes
     val pinRes = when (themeMode) {
         AppThemeMode.COLORBLIND -> R.drawable.ic_lima_pin_colorblind
-        AppThemeMode.LIGHT, AppThemeMode.DARK -> R.drawable.ic_lima_pin
+        AppThemeMode.LIGHT, AppThemeMode.DARK, AppThemeMode.HIGH_CONTRAST -> R.drawable.ic_lima_pin
     }
 
     val titleColor = when (themeMode) {
         AppThemeMode.LIGHT -> BrandForestDark
         AppThemeMode.DARK -> Color(0xFFF8FAFC)
         AppThemeMode.COLORBLIND -> ColorblindDeepNavy
+        AppThemeMode.HIGH_CONTRAST -> HighContrastYellow
     }
 
     val subtitleColor = when (themeMode) {
         AppThemeMode.LIGHT -> Color(0xFF475569)
         AppThemeMode.DARK -> Color(0xFF94A3B8)
         AppThemeMode.COLORBLIND -> AccessibleIntenseBlue
+        AppThemeMode.HIGH_CONTRAST -> Color(0xFFE0E0E0)
     }
 
     when (variant) {
