@@ -22,6 +22,7 @@ import com.limaenaccion.core.data.network.model.RegisterRequest
 import com.limaenaccion.core.data.network.model.SendRegisterCodeRequest
 import com.limaenaccion.core.data.network.model.VerifyResetCodeRequest
 import com.limaenaccion.core.util.LimaLocations
+import com.limaenaccion.core.util.PeruvianPhoneValidator
 import com.limaenaccion.feature_auth.data.model.Gender
 import com.limaenaccion.feature_auth.data.model.Usuario
 import com.limaenaccion.feature_auth.data.repository.AuthActionResult
@@ -90,8 +91,7 @@ data class RegisterUiState(
                 dni.length == 8 &&
                 gender != null &&
                 email.isNotBlank() &&
-                phoneNumber.length == 9 &&
-                phoneNumber.startsWith("9") &&
+                PeruvianPhoneValidator.isValid(phoneNumber) &&
                 password.length >= 8 &&
                 !district.isNullOrBlank() &&
                 (!neighborhood.isNullOrBlank() || (isCustomNeighborhood && customNeighborhoodText.isNotBlank()))
@@ -136,12 +136,8 @@ class RegisterViewModel @JvmOverloads constructor(
     }
 
     fun onPhoneNumberChange(value: String) {
-        val digitsOnly = value.filter { it.isDigit() }.take(9)
-        val phoneError = when {
-            digitsOnly.isNotEmpty() && !digitsOnly.startsWith("9") -> "El celular debe iniciar con 9"
-            digitsOnly.length in 1..8 -> "El celular debe tener 9 dígitos"
-            else -> null
-        }
+        val digitsOnly = PeruvianPhoneValidator.normalize(value).take(9)
+        val phoneError = if (digitsOnly.isEmpty()) null else PeruvianPhoneValidator.validate(digitsOnly)
         _uiState.value = _uiState.value.copy(
             phoneNumber = digitsOnly,
             phoneError = phoneError,
@@ -373,12 +369,7 @@ class RegisterViewModel @JvmOverloads constructor(
             !EMAIL_REGEX.matches(state.email) -> "Correo inválido"
             else -> null
         }
-        val phoneError = when {
-            state.phoneNumber.isBlank() -> "Ingresa tu número de celular"
-            !state.phoneNumber.startsWith("9") -> "El celular debe iniciar con 9"
-            state.phoneNumber.length != 9 -> "El celular debe tener 9 dígitos"
-            else -> null
-        }
+        val phoneError = PeruvianPhoneValidator.validate(state.phoneNumber)
         val passwordError = when {
             state.password.isBlank() -> "Ingresa tu contraseña"
             state.password.length < 8 -> "Mínimo 8 caracteres"

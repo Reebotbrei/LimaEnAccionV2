@@ -6,9 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.limaenaccion.core.data.local.AppDatabase
 import com.limaenaccion.core.data.local.SqliteDatabaseHelper
-import com.limaenaccion.core.data.network.RetrofitClient
-import com.limaenaccion.core.data.network.model.RegisterRequest
 import com.limaenaccion.core.data.session.SessionManager
+import com.limaenaccion.core.util.PeruvianPhoneValidator
 import com.limaenaccion.feature_auth.data.model.Usuario
 import com.limaenaccion.feature_auth.data.repository.UsuarioRepository
 import com.limaenaccion.feature_auth.data.repository.UsuarioRepositoryImpl
@@ -25,9 +24,15 @@ data class EditPersonalDataUiState(
     val gender: String = "Masculino",
     val email: String = "",
     val phoneNumber: String = "",
+    val fullNameError: String? = null,
+    val phoneError: String? = null,
+    val generalError: String? = null,
     val isLoading: Boolean = false,
     val savedChanges: Boolean = false
-)
+) {
+    val isFormValid: Boolean
+        get() = fullName.trim().length >= 3 && PeruvianPhoneValidator.isValid(phoneNumber)
+}
 
 class EditPersonalDataViewModel @JvmOverloads constructor(
     application: Application,
@@ -51,37 +56,73 @@ class EditPersonalDataViewModel @JvmOverloads constructor(
                         dni = user.dni,
                         gender = user.genero.ifBlank { "Masculino" },
                         email = user.correo,
-                        phoneNumber = if (user.telefono.isNotBlank() && !user.telefono.startsWith("+51")) {
-                            "+51 ${user.telefono}"
-                        } else {
-                            user.telefono
-                        }
+                        phoneNumber = PeruvianPhoneValidator.normalize(user.telefono).take(9),
+                        fullNameError = null,
+                        phoneError = null,
+                        generalError = null
                     )
                 }
             }
         }
     }
 
-    fun onFullNameChange(v: String) { _uiState.value = _uiState.value.copy(fullName = v) }
-    fun onGenderChange(v: String) { _uiState.value = _uiState.value.copy(gender = v) }
-    fun onEmailChange(v: String) { _uiState.value = _uiState.value.copy(email = v) }
-    fun onPhoneNumberChange(v: String) { _uiState.value = _uiState.value.copy(phoneNumber = v) }
+    fun onFullNameChange(v: String) {
+        _uiState.value = _uiState.value.copy(
+            fullName = v,
+            fullNameError = if (v.trim().length < 3) "Ingresa tu nombre completo (mínimo 3 caracteres)" else null,
+            generalError = null
+        )
+    }
+
+    fun onGenderChange(v: String) {
+        _uiState.value = _uiState.value.copy(gender = v, generalError = null)
+    }
+
+    // El correo verificado actúa como identificador principal; no se altera sin flujo OTP.
+    fun onEmailChange(@Suppress("UNUSED_PARAMETER") v: String) = Unit
+
+    fun onPhoneNumberChange(v: String) {
+        val digits = PeruvianPhoneValidator.normalize(v).take(9)
+        _uiState.value = _uiState.value.copy(
+            phoneNumber = digits,
+            phoneError = PeruvianPhoneValidator.validate(digits),
+            generalError = null
+        )
+    }
 
     fun onSaveClicked() {
         val currentUser = SessionManager.currentUser.value ?: return
-        val phoneClean = _uiState.value.phoneNumber.replace("+51", "").trim()
+        val state = _uiState.value
+
+        val fullNameError = if (state.fullName.trim().length < 3) {
+            "Ingresa tu nombre completo (mínimo 3 caracteres)"
+        } else {
+            null
+        }
+        val phoneError = PeruvianPhoneValidator.validate(state.phoneNumber)
+
+        if (fullNameError != null || phoneError != null) {
+            _uiState.value = state.copy(
+                fullNameError = fullNameError,
+                phoneError = phoneError,
+                generalError = "Corrige los campos marcados antes de guardar."
+            )
+            return
+        }
+
+        val phoneClean = PeruvianPhoneValidator.normalize(state.phoneNumber)
         val updatedUser = currentUser.copy(
-            nombreCompleto = _uiState.value.fullName.trim(),
-            genero = _uiState.value.gender,
-            correo = _uiState.value.email.trim(),
+            nombreCompleto = state.fullName.trim(),
+            genero = state.gender,
+            correo = currentUser.correo,
             telefono = phoneClean
         )
 
-        _uiState.value = _uiState.value.copy(isLoading = true)
+        _uiState.value = state.copy(isLoading = true, generalError = null)
 
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                // 1. Guardar en SQLite Local (Room + SqliteOpenHelper - Rúbrica b)
+                // 1. Guardar en SQLite Local (Room + SqliteOpenHelper)
                 try {
                     usuarioDao.guardarUsuario(updatedUser)
                     sqliteHelper.guardarUsuario(updatedUser)
@@ -90,7 +131,7 @@ class EditPersonalDataViewModel @JvmOverloads constructor(
                     Log.e("EDIT_PROFILE", "Error al guardar en SQLite: ${e.message}")
                 }
 
-                // 2. Guardar en Firebase Firestore (Nube de Google)
+                // 2. Sincronizar una sola vez con Backend Node.js y Firebase Firestore
                 try {
                     val fbUser = Usuario(
                         uid = updatedUser.correo,
@@ -104,41 +145,13 @@ class EditPersonalDataViewModel @JvmOverloads constructor(
                         profilePhotoUrl = updatedUser.fotoPerfil
                     )
                     usuarioRepository.actualizarUsuario(fbUser)
-                    Log.d("EDIT_PROFILE", "✅ Guardado en Firebase Firestore")
+                    Log.d("EDIT_PROFILE", "✅ Perfil sincronizado con Backend y Firestore")
                 } catch (e: Exception) {
-                    Log.w("EDIT_PROFILE", "Error al guardar en Firebase: ${e.message}")
-                }
-
-                // 3. Guardar en API Service de Node.js (Rúbrica c)
-                try {
-                    RetrofitClient.instance.updateProfile(
-                        RegisterRequest(
-                            fullName = updatedUser.nombreCompleto,
-                            nombreCompleto = updatedUser.nombreCompleto,
-                            dni = updatedUser.dni,
-                            gender = updatedUser.genero,
-                            genero = updatedUser.genero,
-                            email = updatedUser.correo,
-                            correo = updatedUser.correo,
-                            phoneNumber = updatedUser.telefono,
-                            telefono = updatedUser.telefono,
-                            contrasena = updatedUser.contrasena,
-                            password = updatedUser.contrasena,
-                            distrito = updatedUser.distrito,
-                            district = updatedUser.distrito,
-                            urbanizacion = updatedUser.urbanizacion,
-                            neighborhood = updatedUser.urbanizacion,
-                            fotoPerfil = updatedUser.fotoPerfil,
-                            profilePhotoUrl = updatedUser.fotoPerfil
-                        )
-                    )
-                    Log.d("EDIT_PROFILE", "✅ Guardado en API Service Node.js")
-                } catch (e: Exception) {
-                    Log.w("EDIT_PROFILE", "Node.js update omitido o sin conexión: ${e.message}")
+                    Log.w("EDIT_PROFILE", "Error al sincronizar perfil: ${e.message}")
                 }
             }
 
-            // 4. Actualizar sesión en RAM y notificar pantalla
+            // 3. Actualizar sesión en RAM y notificar pantalla
             SessionManager.setCurrentUser(updatedUser)
             _uiState.value = _uiState.value.copy(isLoading = false, savedChanges = true)
         }

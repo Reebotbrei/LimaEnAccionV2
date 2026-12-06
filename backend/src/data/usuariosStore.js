@@ -6,7 +6,7 @@ const path = require('path');
 const FILE_PATH = path.join(__dirname, 'usuarios.cache.json');
 
 const FIRESTORE_PROJECT_ID = 'limaenaccion';
-const FIRESTORE_API_KEY = 'AIzaSyDAgMG-MtSkNAh6nVl-Uz74n3zFgobXGLA';
+const FIRESTORE_API_KEY = process.env.FIRESTORE_API_KEY || 'AIzaSyDAgMG-MtSkNAh6nVl-Uz74n3zFgobXGLA';
 const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT_ID}/databases/(default)/documents/usuarios`;
 
 /**
@@ -39,7 +39,12 @@ function docToUsuario(doc) {
     const district = u.district || u.distrito || '';
     const neighborhood = u.neighborhood || u.urbanizacion || '';
     const gender = u.gender || u.genero || '';
-    const contrasena = u.contrasena || u.password || '';
+    const passwordHash = f.passwordHash?.stringValue || u.passwordHash || '';
+    const contrasena = typeof f.contrasena?.stringValue === 'string'
+        ? f.contrasena.stringValue
+        : (typeof f.password?.stringValue === 'string'
+            ? f.password.stringValue
+            : (typeof u.contrasena === 'string' ? u.contrasena : (typeof u.password === 'string' ? u.password : '')));
 
     u.fullName = fullName;
     u.nombreCompleto = fullName;
@@ -54,8 +59,14 @@ function docToUsuario(doc) {
     u.urbanizacion = neighborhood;
     u.gender = gender;
     u.genero = gender;
-    u.contrasena = contrasena;
-    u.password = contrasena;
+    u.passwordHash = passwordHash;
+    if (contrasena) {
+        u.contrasena = contrasena;
+        u.password = contrasena;
+    } else {
+        delete u.contrasena;
+        delete u.password;
+    }
     u.uid = u.uid || docId;
     u.id = u.id || docId;
 
@@ -99,7 +110,7 @@ function usuarioToFirestoreFields(u, esActualizacion = false) {
     const distrito = u.distrito || u.district || '';
     const urbanizacion = u.urbanizacion || u.neighborhood || '';
     const genero = u.genero || u.gender || '';
-    const contrasena = u.contrasena || u.password || '';
+    const passwordHash = u.passwordHash || '';
     const foto = u.fotoPerfil || u.profilePhotoUrl || '';
 
     // Solo asignar id al crear nuevo documento; en updates no se incluye id para no sobreescribir ni duplicar
@@ -114,7 +125,11 @@ function usuarioToFirestoreFields(u, esActualizacion = false) {
     if (distrito) fields.distrito = { stringValue: distrito };
     if (urbanizacion) fields.urbanizacion = { stringValue: urbanizacion };
     if (genero) fields.genero = { stringValue: genero };
-    if (contrasena) fields.contrasena = { stringValue: contrasena };
+    if (passwordHash) fields.passwordHash = { stringValue: String(passwordHash) };
+    if (u.limpiarContrasenaPlana === true) {
+        fields.contrasena = { nullValue: null };
+        fields.password = { nullValue: null };
+    }
     if (foto) {
         fields.fotoPerfil = { stringValue: foto };
         fields.profilePhotoUrl = { stringValue: foto };
@@ -235,6 +250,8 @@ async function buscarDocIdsEnFirestore(clave) {
 
 module.exports = {
     sincronizarConFirestore,
+    docToUsuario,
+    usuarioToFirestoreFields,
 
     obtenerTodos: () => {
         return leerUsuariosDesdeDisco();
@@ -323,9 +340,18 @@ module.exports = {
             return email1 === clave || email2 === clave || dni === clave;
         });
 
+        const datosLimpios = { ...datosActualizados };
+        const limpiarPlana = datosLimpios.limpiarContrasenaPlana === true;
+        delete datosLimpios.limpiarContrasenaPlana;
+
         let usuarioActualizado = null;
         if (index !== -1) {
-            usuarios[index] = { ...usuarios[index], ...datosActualizados };
+            const combinado = { ...usuarios[index], ...datosLimpios };
+            if (limpiarPlana) {
+                delete combinado.contrasena;
+                delete combinado.password;
+            }
+            usuarios[index] = combinado;
             guardarUsuariosEnDisco(usuarios);
             usuarioActualizado = usuarios[index];
         }
@@ -356,7 +382,7 @@ module.exports = {
             console.error(`[FIREBASE SYNC] Error al sincronizar actualización con Firestore:`, e.message);
         }
 
-        return usuarioActualizado || { ...datosActualizados, correo: clave };
+        return usuarioActualizado || { ...datosLimpios, correo: clave };
     },
 
     eliminarUsuario: async (correoOrDni) => {

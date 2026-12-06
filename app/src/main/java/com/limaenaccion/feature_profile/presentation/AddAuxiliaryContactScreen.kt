@@ -133,8 +133,11 @@ fun AddAuxiliaryContactScreen(
                 onValueChange = viewModel::onPhoneNumberChange,
                 label = { Text(strings.phoneNumberField) },
                 leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
-                placeholder = { Text("Ej. 987654321") },
+                placeholder = { Text("Ej. 945182736") },
+                prefix = { Text("+51 ") },
                 singleLine = true,
+                isError = uiState.phoneError != null,
+                supportingText = uiState.phoneError?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
             )

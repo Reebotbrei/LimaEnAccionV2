@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.limaenaccion.core.data.local.entities.UsuarioEntity
+import com.limaenaccion.core.util.LocalPasswordHasher
 
 /**
  * Gestor SQLite nativo ([SQLiteOpenHelper]) para almacenamiento local de usuarios registrados.
@@ -75,7 +76,7 @@ class SqliteDatabaseHelper(context: Context) :
             put(COL_NOMBRE, usuario.nombreCompleto)
             put(COL_GENERO, usuario.genero)
             put(COL_TELEFONO, usuario.telefono)
-            put(COL_CONTRASENA, usuario.contrasena)
+            put(COL_CONTRASENA, LocalPasswordHasher.hash(usuario.contrasena))
             put(COL_DISTRITO, usuario.distrito)
             put(COL_URBANIZACION, usuario.urbanizacion)
             put(COL_FECHA_REGISTRO, usuario.fechaRegistro)
@@ -131,36 +132,7 @@ class SqliteDatabaseHelper(context: Context) :
     }
 
     fun autenticarUsuario(correo: String, contrasena: String): UsuarioEntity? {
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLE_USUARIOS,
-            null,
-            "LOWER($COL_CORREO) = LOWER(?) AND $COL_CONTRASENA = ?",
-            arrayOf(correo.trim(), contrasena),
-            null,
-            null,
-            null,
-            "1"
-        )
-        return cursor.use {
-            if (it.moveToFirst()) {
-                val fotoIndex = it.getColumnIndex(COL_FOTO_PERFIL)
-                val fotoVal = if (fotoIndex != -1) it.getString(fotoIndex) ?: "" else ""
-                UsuarioEntity(
-                    correo = it.getString(it.getColumnIndexOrThrow(COL_CORREO)),
-                    dni = it.getString(it.getColumnIndexOrThrow(COL_DNI)),
-                    nombreCompleto = it.getString(it.getColumnIndexOrThrow(COL_NOMBRE)),
-                    genero = it.getString(it.getColumnIndexOrThrow(COL_GENERO)),
-                    telefono = it.getString(it.getColumnIndexOrThrow(COL_TELEFONO)),
-                    contrasena = it.getString(it.getColumnIndexOrThrow(COL_CONTRASENA)),
-                    distrito = it.getString(it.getColumnIndexOrThrow(COL_DISTRITO)),
-                    urbanizacion = it.getString(it.getColumnIndexOrThrow(COL_URBANIZACION)),
-                    fechaRegistro = it.getLong(it.getColumnIndexOrThrow(COL_FECHA_REGISTRO)),
-                    fotoPerfil = fotoVal
-                )
-            } else {
-                null
-            }
-        }
+        val user = obtenerPorCorreo(correo) ?: return null
+        return if (LocalPasswordHasher.verify(contrasena, user.contrasena)) user else null
     }
 }

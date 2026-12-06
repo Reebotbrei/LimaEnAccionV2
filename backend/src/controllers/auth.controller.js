@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const usuariosStore = require('../data/usuariosStore');
 const otpStore = require('../data/otpStore');
 const emailService = require('../services/emailService');
+const { normalizarTelefonoPeru, validarTelefonoPeru } = require('../utils/phoneValidator');
 
 function claveRegistro(correo) {
     return 'registro:' + String(correo || '').trim().toLowerCase();
@@ -63,6 +64,14 @@ async function registrar(req, res) {
             });
         }
 
+        const valTelefono = validarTelefonoPeru(telefono);
+        if (!valTelefono.valido) {
+            return res.status(400).json({
+                status: "error",
+                message: valTelefono.mensaje
+            });
+        }
+
         // Solo se crea la cuenta si el correo se verificó con el código enviado (ventana de 10 min)
         if (!otpStore.estaVerificado(claveRegistro(correo))) {
             return res.status(403).json({
@@ -101,10 +110,9 @@ async function registrar(req, res) {
             gender: genero ? String(genero).trim() : "No especificado",
             correo: String(correo).trim().toLowerCase(),
             email: String(correo).trim().toLowerCase(),
-            telefono: telefono ? String(telefono).trim() : "",
-            phoneNumber: telefono ? String(telefono).trim() : "",
+            telefono: valTelefono.telefono,
+            phoneNumber: valTelefono.telefono,
             passwordHash: passwordHash,
-            contrasena: String(contrasena), // Conservado para compatibilidad offline
             distrito: distrito ? String(distrito).trim() : "San Juan de Lurigancho",
             district: distrito ? String(distrito).trim() : "San Juan de Lurigancho",
             urbanizacion: urbanizacion ? String(urbanizacion).trim() : "",
@@ -156,9 +164,10 @@ async function login(req, res) {
             });
         }
 
-        // Verificación híbrida: Si tiene Bcrypt hash se valida con bcrypt.compare;
-        // si es cuenta previa o texto plano, se valida con igualdad directa.
+        // Verificación prioritaria con Bcrypt hash; si la cuenta es legacy sin passwordHash,
+        // valida texto plano una última vez y la migra automáticamente a Bcrypt.
         let passwordValida = false;
+        let requiereMigracionHash = false;
         if (usuario.passwordHash) {
             try {
                 passwordValida = await bcrypt.compare(String(contrasena), usuario.passwordHash);
@@ -167,8 +176,11 @@ async function login(req, res) {
             }
         }
 
-        if (!passwordValida && (usuario.contrasena || usuario.password)) {
+        if (!passwordValida && !usuario.passwordHash && (usuario.contrasena || usuario.password)) {
             passwordValida = (usuario.contrasena === String(contrasena) || usuario.password === String(contrasena));
+            if (passwordValida) {
+                requiereMigracionHash = true;
+            }
         }
 
         if (!passwordValida) {
@@ -177,6 +189,18 @@ async function login(req, res) {
                 status: "error",
                 message: "Credenciales inválidas"
             });
+        }
+
+        if (requiereMigracionHash) {
+            try {
+                const nuevoHash = await bcrypt.hash(String(contrasena), 10);
+                await usuariosStore.actualizarUsuario(usuario.correo || correo, {
+                    passwordHash: nuevoHash,
+                    limpiarContrasenaPlana: true
+                });
+            } catch (migErr) {
+                console.warn("[BACKEND AUTH] No se pudo migrar contraseña legacy a Bcrypt:", migErr.message);
+            }
         }
 
         console.log(`[BACKEND AUTH] Inicio de sesión exitoso: ${usuario.correo || usuario.email} (${usuario.nombreCompleto || usuario.fullName})`);
@@ -236,8 +260,12 @@ async function actualizar(req, res) {
         }
         const fono = (body.phoneNumber || body.telefono || '').trim();
         if (fono) {
-            datos.telefono = fono;
-            datos.phoneNumber = fono;
+            const valFono = validarTelefonoPeru(fono);
+            if (!valFono.valido) {
+                return res.status(400).json({ status: "error", message: valFono.mensaje });
+            }
+            datos.telefono = valFono.telefono;
+            datos.phoneNumber = valFono.telefono;
         }
         const gen = (body.gender || body.genero || '').trim();
         if (gen) {
@@ -262,7 +290,39 @@ async function actualizar(req, res) {
         }
 
         if (body.contactosAuxilio !== undefined && Array.isArray(body.contactosAuxilio)) {
-            datos.contactosAuxilio = body.contactosAuxilio;
+            let ownPhone = datos.telefono || '';
+            if (!ownPhone) {
+                const usuarioActual = correo
+                    ? await usuariosStore.obtenerPorCorreoAsync?.(correo)
+                    : await usuariosStore.obtenerPorDniAsync?.(dni);
+                ownPhone = usuarioActual?.telefono || usuarioActual?.phoneNumber || '';
+            }
+            const ownPhoneNorm = ownPhone ? normalizarTelefonoPeru(ownPhone) : '';
+            const seenPhones = new Set();
+            const normalizedContacts = [];
+
+            for (const c of body.contactosAuxilio) {
+                if (!c || typeof c !== 'object') continue;
+                const valContacto = validarTelefonoPeru(c.telefono || c.phoneNumber || '');
+                if (!valContacto.valido) {
+                    return res.status(400).json({ status: "error", message: valContacto.mensaje });
+                }
+                if (ownPhoneNorm && valContacto.telefono === ownPhoneNorm) {
+                    return res.status(400).json({
+                        status: "error",
+                        message: "No puedes registrar tu propio número como contacto de auxilio"
+                    });
+                }
+                if (seenPhones.has(valContacto.telefono)) {
+                    return res.status(400).json({
+                        status: "error",
+                        message: "No puedes repetir el mismo número en dos contactos de auxilio"
+                    });
+                }
+                seenPhones.add(valContacto.telefono);
+                normalizedContacts.push({ ...c, telefono: valContacto.telefono });
+            }
+            datos.contactosAuxilio = normalizedContacts;
         }
 
         const clave = correo || dni;
@@ -432,9 +492,8 @@ async function restablecerContrasena(req, res) {
         // 3. Actualizar contraseña en almacenamiento local y en Firebase Cloud Firestore
         const passwordHash = await bcrypt.hash(String(nuevaContrasena), 10);
         const actualizacion = {
-            contrasena: nuevaContrasena,
-            password: nuevaContrasena,
-            passwordHash: passwordHash
+            passwordHash: passwordHash,
+            limpiarContrasenaPlana: true
         };
         const usuarioActualizado = await usuariosStore.actualizarUsuario(correo, actualizacion);
 
@@ -476,6 +535,18 @@ async function solicitarCodigoRegistro(req, res) {
             });
         }
 
+        let telefonoNormalizado = '';
+        if (telefono) {
+            const valTel = validarTelefonoPeru(telefono);
+            if (!valTel.valido) {
+                return res.status(400).json({
+                    status: 'error',
+                    message: valTel.mensaje
+                });
+            }
+            telefonoNormalizado = valTel.telefono;
+        }
+
         let usuarioExistente = await usuariosStore.obtenerPorCorreoAsync(correo);
         if (usuarioExistente) {
             return res.status(409).json({
@@ -515,7 +586,7 @@ async function solicitarCodigoRegistro(req, res) {
             message: 'Codigo de verificacion de 6 digitos enviado a ' + correo,
             data: {
                 correo: correo,
-                telefono: telefono
+                telefono: telefonoNormalizado || telefono
             }
         });
     } catch (e) {

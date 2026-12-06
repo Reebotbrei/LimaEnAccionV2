@@ -11,6 +11,7 @@ import com.limaenaccion.core.data.network.RetrofitClient
 import com.limaenaccion.core.data.network.model.ContactoDto
 import com.limaenaccion.core.data.network.model.RegisterRequest
 import com.limaenaccion.core.data.session.SessionManager
+import com.limaenaccion.core.util.PeruvianPhoneValidator
 import com.limaenaccion.feature_auth.data.repository.UsuarioRepository
 import com.limaenaccion.feature_auth.data.repository.UsuarioRepositoryImpl
 import com.limaenaccion.feature_profile.data.model.ContactRelationship
@@ -33,16 +34,16 @@ data class AddAuxiliaryContactUiState(
     val isPrimaryContact: Boolean = true,
     val contactSaved: Boolean = false,
     val maxContactsReached: Boolean = false,
+    val phoneError: String? = null,
     val errorMessage: String? = null
 ) {
-    // RNF / Criterio de aceptación: Nombre válido, número móvil peruano de 9 dígitos iniciando en 9 y correo opcional válido
+    // RNF / Criterio de aceptación: Nombre válido, número móvil peruano real de 9 dígitos y correo opcional válido
     val isFormValid: Boolean
         get() {
             val trimmedEmail = email.trim()
             val emailValid = trimmedEmail.isEmpty() || CONTACT_EMAIL_REGEX.matches(trimmedEmail)
             return fullName.trim().length >= 3 &&
-                phoneNumber.length == 9 &&
-                phoneNumber.startsWith("9") &&
+                PeruvianPhoneValidator.isValid(phoneNumber) &&
                 emailValid
         }
 }
@@ -110,8 +111,13 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
     }
 
     fun onPhoneNumberChange(value: String) {
-        val digitsOnly = value.filter { it.isDigit() }.take(9) // celular 9 dígitos
-        _uiState.value = _uiState.value.copy(phoneNumber = digitsOnly, errorMessage = null)
+        val digitsOnly = PeruvianPhoneValidator.normalize(value).take(9)
+        val phoneErr = if (digitsOnly.isEmpty()) null else PeruvianPhoneValidator.validate(digitsOnly)
+        _uiState.value = _uiState.value.copy(
+            phoneNumber = digitsOnly,
+            phoneError = phoneErr,
+            errorMessage = null
+        )
     }
 
     fun onEmailChange(value: String) {
@@ -140,11 +146,29 @@ class AddAuxiliaryContactViewModel @JvmOverloads constructor(
 
             val currentUser = SessionManager.currentUser.value
             val userEmail = currentUser?.correo?.trim()?.lowercase() ?: ""
+            val existingContacts = contactoDao.obtenerListaDeUsuario(userEmail)
+            val contactPhoneError = PeruvianPhoneValidator.validateContactPhone(
+                raw = state.phoneNumber,
+                ownPhone = currentUser?.telefono,
+                existingPhones = existingContacts
+                    .filter { it.id != state.editingId }
+                    .map { it.telefono }
+            )
+            if (contactPhoneError != null) {
+                withContext(Dispatchers.Main) {
+                    _uiState.value = state.copy(
+                        phoneError = contactPhoneError,
+                        errorMessage = contactPhoneError
+                    )
+                }
+                return@launch
+            }
 
+            val normalizedPhone = PeruvianPhoneValidator.normalize(state.phoneNumber)
             val entity = ContactoEntity(
                 id = state.editingId ?: 0L, // mismo id = REPLACE actualiza el contacto existente
                 nombre = state.fullName.trim(),
-                telefono = state.phoneNumber.trim(),
+                telefono = normalizedPhone,
                 parentesco = state.relationship.label,
                 esPrincipal = state.isPrimaryContact,
                 correo = state.email.trim().lowercase(),

@@ -238,7 +238,7 @@ fun RegisterScreen(
                     value = uiState.phoneNumber,
                     onValueChange = viewModel::onPhoneNumberChange,
                     label = { Text(strings.registerPhoneLabel) },
-                    placeholder = { Text("987654321") },
+                    placeholder = { Text("945182736") },
                     prefix = { Text("+51 ") },
                     leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
                     singleLine = true,

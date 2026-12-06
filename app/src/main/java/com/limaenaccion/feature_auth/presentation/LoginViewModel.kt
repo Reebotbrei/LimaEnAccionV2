@@ -13,6 +13,7 @@ import com.limaenaccion.core.data.network.model.LoginRequest
 import com.limaenaccion.core.data.preferences.PreferencesRepository
 import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
 import com.limaenaccion.core.data.session.SessionManager
+import com.limaenaccion.core.util.LocalPasswordHasher
 import com.limaenaccion.feature_auth.data.repository.AuthActionResult
 import com.limaenaccion.feature_auth.data.repository.AuthErrorField
 import com.limaenaccion.feature_auth.data.repository.AuthLocalRepository
@@ -187,7 +188,7 @@ class LoginViewModel @JvmOverloads constructor(
                         telefono = user.phoneNumber.ifBlank { user.telefono },
                         distrito = user.district.ifBlank { user.distrito },
                         urbanizacion = user.neighborhood.ifBlank { user.urbanizacion },
-                        contrasena = state.password,
+                        contrasena = LocalPasswordHasher.hash(state.password),
                         fotoPerfil = foto
                     )
                     SessionManager.setCurrentUser(entity)
@@ -254,7 +255,7 @@ class LoginViewModel @JvmOverloads constructor(
                     telefono = fbUser.phoneNumber,
                     distrito = fbUser.district,
                     urbanizacion = fbUser.neighborhood,
-                    contrasena = state.password,
+                    contrasena = LocalPasswordHasher.hash(state.password),
                     fotoPerfil = foto
                 )
                 SessionManager.setCurrentUser(entity)

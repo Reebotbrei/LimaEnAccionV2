@@ -77,7 +77,7 @@ fun RegisterStep2Screen(
             OutlinedTextField(
                 value = uiState.phoneNumber,
                 onValueChange = viewModel::onPhoneNumberChange,
-                placeholder = { Text("987 654 321") },
+                placeholder = { Text("945 182 736") },
                 leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
                 singleLine = true,
                 isError = uiState.phoneError != null,

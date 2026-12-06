@@ -8,6 +8,7 @@ import com.limaenaccion.core.data.local.entities.ContactoEntity
 import com.limaenaccion.core.data.local.entities.UsuarioEntity
 import com.limaenaccion.core.data.network.RetrofitClient
 import com.limaenaccion.core.data.network.model.RegisterRequest
+import com.limaenaccion.core.util.LocalPasswordHasher
 import com.limaenaccion.feature_auth.data.model.Usuario
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +66,7 @@ class UsuarioRepositoryImpl(
                 nombreCompleto = usuario.fullName,
                 genero = usuario.gender,
                 telefono = usuario.phoneNumber,
-                contrasena = usuario.password.ifBlank { usuario.contrasena },
+                contrasena = LocalPasswordHasher.hash(usuario.password.ifBlank { usuario.contrasena }),
                 distrito = usuario.district,
                 urbanizacion = usuario.neighborhood,
                 fotoPerfil = usuario.profilePhotoUrl
@@ -164,8 +165,10 @@ class UsuarioRepositoryImpl(
             }
 
             // Si el documento en Firestore no tiene contraseña guardada,
-            // verificar si en SQLite local coincide la contraseña para este correo
-            val localUser = usuarioDao.autenticarLocal(emailLimpio, password)
+            // verificar si en SQLite local coincide el hash de contraseña para este correo
+            val localUser = usuarioDao.obtenerPorCorreo(emailLimpio)?.takeIf {
+                LocalPasswordHasher.verify(password, it.contrasena)
+            }
             if (localUser != null) {
                 Log.d("LOGIN_FIREBASE", "✅ Contraseña validada contra SQLite local")
                 usuarioDao.guardarUsuario(usuario)
@@ -193,7 +196,6 @@ class UsuarioRepositoryImpl(
                     genero = usuario.gender,
                     distrito = usuario.district,
                     urbanizacion = usuario.neighborhood,
-                    contrasena = usuario.password.ifBlank { usuario.contrasena },
                     fotoPerfil = usuario.profilePhotoUrl,
                     profilePhotoUrl = usuario.profilePhotoUrl
                 )

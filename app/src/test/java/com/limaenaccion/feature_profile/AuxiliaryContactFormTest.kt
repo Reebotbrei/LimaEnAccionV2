@@ -11,7 +11,7 @@ import java.lang.reflect.Proxy
 
 class AuxiliaryContactFormTest {
 
-    private fun form(name: String = "María Pérez", phone: String = "987654321", email: String = "") =
+    private fun form(name: String = "María Pérez", phone: String = "945182736", email: String = "") =
         AddAuxiliaryContactUiState(fullName = name, phoneNumber = phone, email = email)
 
     @Test fun validWithoutEmail() {
@@ -32,6 +32,10 @@ class AuxiliaryContactFormTest {
     @Test fun phoneMustBePeruvianMobile() {
         assertFalse(form(phone = "87654321").isFormValid)   // 8 dígitos
         assertFalse(form(phone = "887654321").isFormValid)  // no empieza en 9
+        assertFalse(form(phone = "987654321").isFormValid)  // secuencia descendente falsa
+        assertFalse(form(phone = "999999999").isFormValid)  // dígitos repetidos
+        assertFalse(form(phone = "912345678").isFormValid)  // secuencia ascendente falsa
+        assertFalse(form(phone = "909090909").isFormValid)  // patrón alternado falso
     }
 
     @Test fun nameNeedsThreeCharacters() {

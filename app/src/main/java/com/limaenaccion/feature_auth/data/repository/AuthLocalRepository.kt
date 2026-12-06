@@ -13,6 +13,7 @@ import com.limaenaccion.core.data.network.model.ApiErrorBody
 import com.limaenaccion.core.data.network.model.LoginRequest
 import com.limaenaccion.core.data.network.model.RegisterRequest
 import com.limaenaccion.core.data.session.SessionManager
+import com.limaenaccion.core.util.LocalPasswordHasher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
@@ -77,7 +78,7 @@ class AuthLocalRepositoryImpl(
                 }
 
                 val dto = response.data
-                val finalUser = if (dto != null) {
+                val baseUser = if (dto != null) {
                     usuario.copy(
                         correo = dto.correo,
                         dni = dto.dni,
@@ -90,6 +91,7 @@ class AuthLocalRepositoryImpl(
                 } else {
                     usuario
                 }
+                val finalUser = baseUser.copy(contrasena = LocalPasswordHasher.hash(baseUser.contrasena))
 
                 // Sincroniza en SQLite local y activa sesión efímera en RAM
                 sqliteHelper.guardarUsuario(finalUser)
@@ -147,7 +149,7 @@ class AuthLocalRepositoryImpl(
                     nombreCompleto = dto.nombreCompleto,
                     genero = dto.genero,
                     telefono = dto.telefono,
-                    contrasena = password,
+                    contrasena = LocalPasswordHasher.hash(password),
                     distrito = dto.distrito,
                     urbanizacion = dto.urbanizacion,
                     fotoPerfil = foto
@@ -172,7 +174,9 @@ class AuthLocalRepositoryImpl(
             } catch (e: Exception) {
                 Log.w("AUTH_NODE", "⚠️ [NODE.JS API] Sin red hacia Node.js (${e.message}). Validando contra SQLite local.")
                 val localUser = sqliteHelper.autenticarUsuario(cleanEmail, password)
-                    ?: usuarioDao.autenticarLocal(cleanEmail, password)
+                    ?: usuarioDao.obtenerPorCorreo(cleanEmail)?.takeIf {
+                        LocalPasswordHasher.verify(password, it.contrasena)
+                    }
 
                 if (localUser != null) {
                     SessionManager.startTransientSession(localUser)
