@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.limaenaccion.core.ui.components.PrimaryButton
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 
 @Composable
 fun ReportSuccessScreen(
@@ -27,6 +29,7 @@ fun ReportSuccessScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val type = uiState.selectedType
+    val isOfflineQueued = uiState.queuedOffline
 
     Column(
         modifier = Modifier
@@ -39,25 +42,33 @@ fun ReportSuccessScreen(
             modifier = Modifier
                 .size(80.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(
+                    if (isOfflineQueued) LocalSemanticColors.current.warningContainer
+                    else MaterialTheme.colorScheme.primaryContainer
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Filled.Check,
+                imageVector = if (isOfflineQueued) Icons.Filled.CloudQueue else Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (isOfflineQueued) LocalSemanticColors.current.warning else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp)
             )
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            "¡Reporte publicado!",
+            text = if (isOfflineQueued) "Reporte guardado en cola offline" else "¡Reporte publicado!",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            "Tu reporte ya está registrado en el sistema y visible en el feed vecinal de Lima en Acción.",
+            text = if (isOfflineQueued) {
+                "Sin conexión con el servidor en este momento. Tu reporte quedó guardado de forma segura en tu dispositivo y se enviará automáticamente al recuperar Internet."
+            } else {
+                "Tu reporte ya está registrado en el sistema y visible en el feed vecinal de Lima en Acción."
+            },
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

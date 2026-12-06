@@ -13,4 +13,17 @@ interface ReportRepository {
         isAnonymous: Boolean = false,
         reportId: String? = null
     ): Result<String>
+
+    suspend fun publishOrQueueReport(
+        type: ReportType,
+        title: String,
+        description: String,
+        latitude: Double,
+        longitude: Double,
+        photoBase64: String?,
+        isAnonymous: Boolean = false,
+        reportId: String? = null
+    ): Result<ReportPublishOutcome>
+
+    suspend fun syncPendingReports(): Int
 }

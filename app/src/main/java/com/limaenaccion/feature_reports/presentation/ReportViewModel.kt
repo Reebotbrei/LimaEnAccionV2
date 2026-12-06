@@ -16,6 +16,7 @@ import com.limaenaccion.core.util.DeviceLocationProvider
 import com.limaenaccion.core.util.ImageCompressor
 import com.limaenaccion.feature_reports.data.model.ReportTimeframe
 import com.limaenaccion.feature_reports.data.model.ReportType
+import com.limaenaccion.feature_reports.data.repository.ReportPublishOutcome
 import com.limaenaccion.feature_reports.data.repository.ReportRepository
 import com.limaenaccion.feature_reports.data.repository.ReportRepositoryImpl
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ data class ReportUiState(
     val photoBase64: String? = null,
     val isPublishing: Boolean = false,
     val published: Boolean = false,
+    val queuedOffline: Boolean = false,
     val errorMessage: String? = null,
     val hasDraftSaved: Boolean = false,
     val latitude: Double = DeviceLocationProvider.DEFAULT_LIMA_LAT,
@@ -184,7 +186,7 @@ class ReportViewModel @JvmOverloads constructor(
                 "Alerta de ${type.label} reportada en ${state.location}. Ocurrencia: ${state.timeframe.label}."
             }
 
-            val result = reportRepository.publishReport(
+            val result = reportRepository.publishOrQueueReport(
                 type = type,
                 title = title,
                 description = finalDescription,
@@ -196,11 +198,12 @@ class ReportViewModel @JvmOverloads constructor(
             )
 
             result.fold(
-                onSuccess = {
+                onSuccess = { outcome ->
                     draftReportId = null
                     _uiState.value = _uiState.value.copy(
                         isPublishing = false,
                         published = true,
+                        queuedOffline = (outcome == ReportPublishOutcome.QUEUED_OFFLINE),
                         hasDraftSaved = false
                     )
                 },

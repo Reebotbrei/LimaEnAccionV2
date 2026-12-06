@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestore
 import com.limaenaccion.core.data.local.AppDatabase
+import com.limaenaccion.core.data.local.dao.ColaEnvioDao
 import com.limaenaccion.core.data.local.dao.ReporteDao
 import com.limaenaccion.core.data.local.entities.ReporteEntity
 import com.limaenaccion.core.data.network.ApiService
@@ -17,6 +18,8 @@ import kotlinx.coroutines.coroutineScope
 import com.limaenaccion.core.data.preferences.PreferencesRepository
 import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,8 +30,73 @@ class ReportRepositoryImpl(
     private val apiService: ApiService = RetrofitClient.instance,
     private val reporteDao: ReporteDao = AppDatabase.getInstance(context).reporteDao(),
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val prefs: PreferencesRepository = PreferencesRepositoryImpl(context)
+    private val prefs: PreferencesRepository = PreferencesRepositoryImpl(context),
+    private val colaEnvioDao: ColaEnvioDao = AppDatabase.getInstance(context).colaEnvioDao(),
+    private val photoStorage: PendingPhotoStorage = FilePendingPhotoStorage(context.filesDir)
 ) : ReportRepository {
+
+    companion object {
+        private val syncMutex = Mutex()
+    }
+
+    private val queueProcessor by lazy {
+        OfflineReportQueueProcessor(
+            colaEnvioDao = colaEnvioDao,
+            photoStorage = photoStorage
+        )
+    }
+
+    override suspend fun publishOrQueueReport(
+        type: ReportType,
+        title: String,
+        description: String,
+        latitude: Double,
+        longitude: Double,
+        photoBase64: String?,
+        isAnonymous: Boolean,
+        reportId: String?
+    ): Result<ReportPublishOutcome> = withContext(Dispatchers.IO) {
+        val reporteIdFinal = reportId?.takeIf { it.isNotBlank() } ?: "rep_${System.currentTimeMillis()}"
+        val payload = PendingReportPayload(
+            reportId = reporteIdFinal,
+            typeName = type.name,
+            title = title,
+            description = description,
+            latitude = latitude,
+            longitude = longitude,
+            isAnonymous = isAnonymous
+        )
+        queueProcessor.publishOrQueue(payload, photoBase64) { p, photo ->
+            publishReport(
+                type = runCatching { ReportType.valueOf(p.typeName) }.getOrDefault(ReportType.ROBO),
+                title = p.title,
+                description = p.description,
+                latitude = p.latitude,
+                longitude = p.longitude,
+                photoBase64 = photo,
+                isAnonymous = p.isAnonymous,
+                reportId = p.reportId
+            )
+        }
+    }
+
+    override suspend fun syncPendingReports(): Int = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            queueProcessor.syncPending { p, photo ->
+                val reportType = runCatching { ReportType.valueOf(p.typeName) }.getOrDefault(ReportType.ROBO)
+                publishReport(
+                    type = reportType,
+                    title = p.title,
+                    description = p.description,
+                    latitude = p.latitude,
+                    longitude = p.longitude,
+                    photoBase64 = photo,
+                    isAnonymous = p.isAnonymous,
+                    reportId = p.reportId
+                )
+            }
+        }
+    }
 
     override suspend fun publishReport(
         type: ReportType,

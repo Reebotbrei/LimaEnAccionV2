@@ -6,8 +6,19 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -16,19 +27,23 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import com.limaenaccion.core.util.LocalAppStrings
 import com.limaenaccion.feature_alerts.presentation.AlertsListScreen
 import com.limaenaccion.feature_emergency.presentation.EmergencyScreen
@@ -53,6 +68,10 @@ fun MainScreen(
     val innerNavController = rememberNavController()
     // Activa las notificaciones locales de incidentes mientras el usuario está dentro de la app
     androidx.lifecycle.viewmodel.compose.viewModel<IncidentNotificationViewModel>()
+    // Observa la cola offline en Room y reintenta al recuperar Internet
+    val offlineQueueViewModel: OfflineQueueViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val pendingReportsCount by offlineQueueViewModel.pendingCount.collectAsState()
+    val isSyncingQueue by offlineQueueViewModel.isSyncing.collectAsState()
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
@@ -180,42 +199,102 @@ fun MainScreen(
             }
         }
     ) { paddingValues ->
-        NavHost(navController = innerNavController, startDestination = "tab_home", modifier = Modifier.padding(paddingValues)) {
-            composable("tab_home") {
-                DashboardScreen(
-                    onSosClick = onSosClick,
-                    onNavigateToIncidentDetail = onNavigateToIncidentDetail,
-                    onReportClick = onReportClick,
-                    // La campana abre la pestaña Alertas (mismo comportamiento que la barra inferior)
-                    onNotificationsClick = {
-                        innerNavController.navigate("tab_alerts") {
-                            popUpTo(innerNavController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            if (pendingReportsCount > 0) {
+                Surface(
+                    color = LocalSemanticColors.current.warningContainer,
+                    border = BorderStroke(1.dp, LocalSemanticColors.current.warningBorder),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudUpload,
+                                contentDescription = null,
+                                tint = LocalSemanticColors.current.warning,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.offlineQueueBanner(pendingReportsCount),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LocalSemanticColors.current.onWarningContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        TextButton(
+                            onClick = offlineQueueViewModel::syncNow,
+                            enabled = !isSyncingQueue
+                        ) {
+                            Text(
+                                text = strings.offlineQueueRetryBtn,
+                                color = LocalSemanticColors.current.onWarningContainer,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
-                )
+                }
             }
-            composable("tab_alerts") {
-                AlertsListScreen(onIncidentClick = onNavigateToIncidentDetail)
-            }
-            composable("tab_directory") {
-                EmergencyScreen(showBottomBar = false, onNavigateToLogin = { }, onAddAuxiliaryContact = onManageContacts)
-            }
-            composable("tab_profile") {
-                ProfileScreen(
-                    onEditPersonalData = onEditPersonalData,
-                    onChangePhoto = onChangePhoto,
-                    onUpdateAddress = onUpdateAddress,
-                    onReportHistory = onReportHistory,
-                    onManageContacts = onManageContacts
-                )
-            }
-            composable("tab_settings") {
-                SettingsScreen(
-                    onLogoutConfirmed = onLogout,
-                    onManageContacts = onManageContacts
-                )
+
+            NavHost(
+                navController = innerNavController,
+                startDestination = "tab_home",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                composable("tab_home") {
+                    DashboardScreen(
+                        onSosClick = onSosClick,
+                        onNavigateToIncidentDetail = onNavigateToIncidentDetail,
+                        onReportClick = onReportClick,
+                        // La campana abre la pestaña Alertas (mismo comportamiento que la barra inferior)
+                        onNotificationsClick = {
+                            innerNavController.navigate("tab_alerts") {
+                                popUpTo(innerNavController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                }
+                composable("tab_alerts") {
+                    AlertsListScreen(onIncidentClick = onNavigateToIncidentDetail)
+                }
+                composable("tab_directory") {
+                    EmergencyScreen(showBottomBar = false, onNavigateToLogin = { }, onAddAuxiliaryContact = onManageContacts)
+                }
+                composable("tab_profile") {
+                    ProfileScreen(
+                        onEditPersonalData = onEditPersonalData,
+                        onChangePhoto = onChangePhoto,
+                        onUpdateAddress = onUpdateAddress,
+                        onReportHistory = onReportHistory,
+                        onManageContacts = onManageContacts
+                    )
+                }
+                composable("tab_settings") {
+                    SettingsScreen(
+                        onLogoutConfirmed = onLogout,
+                        onManageContacts = onManageContacts
+                    )
+                }
             }
         }
     }

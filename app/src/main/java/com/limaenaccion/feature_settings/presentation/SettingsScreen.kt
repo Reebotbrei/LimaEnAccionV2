@@ -1,5 +1,9 @@
 package com.limaenaccion.feature_settings.presentation
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import com.limaenaccion.core.ui.theme.LocalSemanticColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -7,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ContactPhone
 import androidx.compose.material.icons.filled.Gavel
@@ -17,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,6 +44,7 @@ fun SettingsScreen(
     val uiState by viewModel.uiState.collectAsState()
     val strings = LocalAppStrings.current
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -295,11 +302,21 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        // Derecho de Acceso ARCO: Mis datos personales
+        MenuRow(
+            icon = Icons.Filled.Badge,
+            title = strings.myPersonalDataTitle,
+            subtitle = strings.myPersonalDataSubtitle,
+            onClick = viewModel::onShowPersonalDataClicked
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         // Términos y Condiciones y Privacidad
         MenuRow(
             icon = Icons.Filled.Gavel,
-            title = "Términos y Condiciones de Uso",
-            subtitle = "Políticas de privacidad y normas cívicas de la comunidad",
+            title = strings.termsMenuTitle,
+            subtitle = strings.termsMenuSubtitle,
             onClick = viewModel::onShowTermsClicked
         )
 
@@ -369,11 +386,119 @@ fun SettingsScreen(
         )
     }
 
+    // Diálogo Derecho de Acceso ARCO (Mis datos personales)
+    if (uiState.showPersonalDataDialog) {
+        val data = uiState.personalData
+        AlertDialog(
+            onDismissRequest = viewModel::onDismissPersonalDataDialog,
+            title = { Text(strings.myPersonalDataDialogTitle, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PersonalDataField("Nombre completo", data.fullName)
+                    PersonalDataField("DNI", data.dni)
+                    PersonalDataField("Género", data.gender)
+                    PersonalDataField("Correo", data.email)
+                    PersonalDataField("Celular", data.phoneNumber)
+                    PersonalDataField("Distrito", data.district)
+                    PersonalDataField("Urbanización", data.neighborhood)
+                    PersonalDataField("Reportes en caché local", data.localReportsCount.toString())
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Contactos de confianza en el dispositivo",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (data.trustedContacts.isEmpty()) {
+                        Text(
+                            text = "Sin contactos registrados",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        data.trustedContacts.forEach { contactLine ->
+                            Text(
+                                text = "• $contactLine",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Conforme a la Ley N° 29733 y el D.S. N° 016-2024-JUS, puedes solicitar una copia completa de tus datos escribiendo a $SUPPORT_ARCO_EMAIL.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val subject = buildArcoAccessEmailSubject()
+                        val body = buildArcoAccessEmailBody(data)
+                        val mailUri = Uri.parse(
+                            "mailto:$SUPPORT_ARCO_EMAIL?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+                        )
+                        val intent = Intent(Intent.ACTION_SENDTO, mailUri).apply {
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
+                            putExtra(Intent.EXTRA_TEXT, body)
+                        }
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(
+                                context,
+                                "No se encontró una app de correo. Escribe a $SUPPORT_ARCO_EMAIL",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                ) {
+                    Text(strings.myPersonalDataRequestCopyBtn, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::onDismissPersonalDataDialog) {
+                    Text(strings.myPersonalDataCloseBtn)
+                }
+            }
+        )
+    }
+
     // Modal BottomSheet de Términos y Condiciones
     if (uiState.showTermsSheet) {
         TermsAndConditionsSheet(
             onDismissRequest = viewModel::onDismissTermsSheet,
             acceptButtonText = "Entendido"
+        )
+    }
+}
+
+@Composable
+private fun PersonalDataField(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value.ifBlank { "No registrado" },
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }

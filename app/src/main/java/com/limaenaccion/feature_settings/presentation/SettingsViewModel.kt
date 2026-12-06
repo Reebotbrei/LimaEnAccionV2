@@ -6,9 +6,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.limaenaccion.core.data.local.AppDatabase
 import com.limaenaccion.core.data.local.SqliteDatabaseHelper
+import com.limaenaccion.core.data.local.dao.ColaEnvioDao
 import com.limaenaccion.core.data.local.dao.ContactoDao
 import com.limaenaccion.core.data.local.dao.ReporteDao
 import com.limaenaccion.core.data.local.dao.UsuarioDao
+import java.io.File
 import com.limaenaccion.core.data.network.RetrofitClient
 import com.limaenaccion.core.data.network.model.RegisterRequest
 import com.limaenaccion.core.data.preferences.model.DoNotDisturbPrefs
@@ -24,6 +26,50 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+const val SUPPORT_ARCO_EMAIL = "soportelimaenaccion@gmail.com"
+
+data class PersonalDataSummary(
+    val fullName: String = "",
+    val dni: String = "",
+    val gender: String = "",
+    val email: String = "",
+    val phoneNumber: String = "",
+    val district: String = "",
+    val neighborhood: String = "",
+    val trustedContacts: List<String> = emptyList(),
+    val localReportsCount: Int = 0
+)
+
+fun buildArcoAccessEmailSubject(): String =
+    "Solicitud de Acceso a Datos Personales (ARCO) - Lima en Acción"
+
+fun buildArcoAccessEmailBody(summary: PersonalDataSummary): String {
+    val name = summary.fullName.ifBlank { "No registrado" }
+    val dni = summary.dni.ifBlank { "No registrado" }
+    val email = summary.email.ifBlank { "No registrado" }
+    val phone = summary.phoneNumber.ifBlank { "No registrado" }
+    val zone = listOf(summary.neighborhood, summary.district)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
+        .ifBlank { "No registrado" }
+
+    return buildString {
+        appendLine("Estimado equipo de Lima en Acción,")
+        appendLine()
+        appendLine("En ejercicio de mi Derecho de Acceso previsto en la Ley N° 29733 (Ley de Protección de Datos Personales) y su Reglamento aprobado por D.S. N° 016-2024-JUS, solicito una copia completa de mis datos personales almacenados en la plataforma.")
+        appendLine()
+        appendLine("Datos del titular:")
+        appendLine("- Nombre completo: $name")
+        appendLine("- DNI: $dni")
+        appendLine("- Correo registrado: $email")
+        appendLine("- Celular: $phone")
+        appendLine("- Zona registrada: $zone")
+        appendLine("- Contactos de confianza en dispositivo: ${summary.trustedContacts.size}")
+        appendLine()
+        append("Quedo atento(a) a su respuesta dentro de los plazos establecidos por ley.")
+    }
+}
 
 data class SettingsUiState(
     // Pref #1 - Tema ("Sistema", "Claro", "Oscuro", "Daltonico", "AltoContraste")
@@ -62,7 +108,10 @@ data class SettingsUiState(
     val showLogoutDialog: Boolean = false,
     val showDeleteAccountDialog: Boolean = false,
     val showClearCacheDialog: Boolean = false,
-    val showTermsSheet: Boolean = false
+    val showTermsSheet: Boolean = false,
+    // Derecho de Acceso ARCO
+    val showPersonalDataDialog: Boolean = false,
+    val personalData: PersonalDataSummary = PersonalDataSummary()
 )
 
 class SettingsViewModel @JvmOverloads constructor(
@@ -71,6 +120,7 @@ class SettingsViewModel @JvmOverloads constructor(
     private val contactoDao: ContactoDao = AppDatabase.getInstance(application).contactoDao(),
     private val reporteDao: ReporteDao = AppDatabase.getInstance(application).reporteDao(),
     private val usuarioDao: UsuarioDao = AppDatabase.getInstance(application).usuarioDao(),
+    private val colaEnvioDao: ColaEnvioDao = AppDatabase.getInstance(application).colaEnvioDao(),
     private val sqliteHelper: SqliteDatabaseHelper = SqliteDatabaseHelper.getInstance(application),
     private val usuarioRepository: UsuarioRepository = UsuarioRepositoryImpl(usuarioDao = usuarioDao)
 ) : AndroidViewModel(application) {
@@ -301,6 +351,8 @@ class SettingsViewModel @JvmOverloads constructor(
                 usuarioDao.limpiarSesion()
                 reporteDao.eliminarTodos()
                 contactoDao.eliminarTodos()
+                colaEnvioDao.eliminarTodos()
+                File(getApplication<Application>().filesDir, "pending_report_photos").deleteRecursively()
                 Log.d("SETTINGS", "✅ Cuenta y datos eliminados de SQLite local")
             } catch (e: Exception) {
                 Log.e("SETTINGS", "Error al eliminar en SQLite: ${e.message}")
@@ -326,5 +378,49 @@ class SettingsViewModel @JvmOverloads constructor(
 
     fun onDismissTermsSheet() {
         _uiState.value = _uiState.value.copy(showTermsSheet = false)
+    }
+
+    // Derecho de Acceso ARCO ("Mis datos personales")
+    fun onShowPersonalDataClicked() {
+        viewModelScope.launch {
+            val user = SessionManager.currentUser.value
+            val ownerEmail = user?.correo?.trim()?.lowercase().orEmpty()
+            val (contacts, localReportsCount) = withContext(Dispatchers.IO) {
+                val list = if (ownerEmail.isBlank()) {
+                    contactoDao.obtenerListaTodos()
+                } else {
+                    contactoDao.obtenerListaDeUsuario(ownerEmail)
+                }
+                val formatted = list.map { c ->
+                    val base = "${c.nombre} (${c.parentesco}) · ${c.telefono}"
+                    if (c.correo.isNotBlank()) "$base · ${c.correo}" else base
+                }
+                val reportsCount = if (ownerEmail.isBlank()) {
+                    0
+                } else {
+                    reporteDao.obtenerListaPorUsuario(ownerEmail).size
+                }
+                formatted to reportsCount
+            }
+
+            _uiState.value = _uiState.value.copy(
+                showPersonalDataDialog = true,
+                personalData = PersonalDataSummary(
+                    fullName = user?.nombreCompleto.orEmpty(),
+                    dni = user?.dni.orEmpty(),
+                    gender = user?.genero.orEmpty(),
+                    email = user?.correo.orEmpty(),
+                    phoneNumber = user?.telefono.orEmpty(),
+                    district = user?.distrito.orEmpty(),
+                    neighborhood = user?.urbanizacion.orEmpty(),
+                    trustedContacts = contacts,
+                    localReportsCount = localReportsCount
+                )
+            )
+        }
+    }
+
+    fun onDismissPersonalDataDialog() {
+        _uiState.value = _uiState.value.copy(showPersonalDataDialog = false)
     }
 }
