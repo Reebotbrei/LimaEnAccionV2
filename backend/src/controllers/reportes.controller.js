@@ -1,6 +1,8 @@
 const reportesStore = require('../data/reportesStore');
 const emailService = require('../services/emailService');
 const usuariosStore = require('../data/usuariosStore');
+const seguimientoStore = require('../data/seguimientoStore');
+const { urlSeguimiento } = require('./seguimiento.controller');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -42,7 +44,8 @@ async function notificarContactosSosPorCorreo({
     telefonoCiudadano,
     descripcion,
     latitud,
-    longitud
+    longitud,
+    seguimientoUrl
 }) {
     const ahora = Date.now();
     limpiarRegistrosSos(ahora);
@@ -110,7 +113,8 @@ async function notificarContactosSosPorCorreo({
             telefonoCiudadano,
             descripcion,
             latitud,
-            longitud
+            longitud,
+            seguimientoUrl
         ).then(
             () => { stats.enviados += 1; },
             err => {
@@ -196,7 +200,17 @@ exports.crearReporte = async (req, res) => {
         console.log(`[BACKEND] ✅ Nuevo reporte persistido: ${reporteGuardado.id} - ${reporteGuardado.titulo} (Autor: ${autorId})`);
 
         let notificaciones = null;
+        let seguimiento = null;
         if (nuevoReporte.esSos) {
+            // Enlace de ubicación en vivo (un reintento del mismo SOS reutiliza el mismo token)
+            const s = seguimientoStore.crear({
+                sosId: reporteGuardado.id,
+                autorId,
+                nombre: autorNombre,
+                latitud: nuevoReporte.latitud,
+                longitud: nuevoReporte.longitud
+            });
+            seguimiento = { token: s.token, url: urlSeguimiento(req, s.token) };
             try {
                 notificaciones = await notificarContactosSosPorCorreo({
                     sosId: reporteGuardado.id,
@@ -207,7 +221,8 @@ exports.crearReporte = async (req, res) => {
                     telefonoCiudadano: telefonoContactoSos || nuevoReporte.usuarioTelefono,
                     descripcion: nuevoReporte.descripcion,
                     latitud: nuevoReporte.latitud,
-                    longitud: nuevoReporte.longitud
+                    longitud: nuevoReporte.longitud,
+                    seguimientoUrl: seguimiento.url
                 });
             } catch (notifyErr) {
                 console.warn('[SOS EMAIL] Error inesperado en notificación SOS:', notifyErr.message);
@@ -222,6 +237,9 @@ exports.crearReporte = async (req, res) => {
         };
         if (notificaciones) {
             payload.notificaciones = notificaciones;
+        }
+        if (seguimiento) {
+            payload.seguimiento = seguimiento;
         }
 
         res.status(201).json(payload);

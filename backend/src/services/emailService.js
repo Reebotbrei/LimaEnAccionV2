@@ -168,12 +168,15 @@ async function enviarAlertaSosContacto(
     ciudadanoTelefono,
     direccion,
     latitud,
-    longitud
+    longitud,
+    seguimientoUrl
 ) {
     const latNum = Number(latitud);
     const lngNum = Number(longitud);
     const hasCoords = Number.isFinite(latNum) && Number.isFinite(lngNum);
     const coordsText = hasCoords ? `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}` : 'No disponible';
+    // Solo se aceptan enlaces del propio backend con forma /seguimiento/<token>
+    const liveUrl = /^https?:\/\/[^\s"'<>]+\/seguimiento\/[A-Za-z0-9_-]+$/.test(String(seguimientoUrl || '')) ? seguimientoUrl : null;
     const mapsUrl = hasCoords ? `https://maps.google.com/?q=${latNum},${lngNum}` : 'https://maps.google.com/';
     const horaLima = new Date().toLocaleString('es-PE', {
         timeZone: 'America/Lima',
@@ -204,6 +207,8 @@ async function enviarAlertaSosContacto(
             .alert-box { background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 14px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
             .detail-row { margin: 6px 0; font-size: 14px; color: #374151; }
             .cta-wrap { text-align: center; margin: 24px 0; }
+            .link-secundario { color: #1d4ed8 !important; font-weight: 600; font-size: 14px; }
+            .live-note { font-size: 12px; color: #6b7280; margin-top: 10px; }
             .cta-btn { display: inline-block; background-color: #dc2626; color: #ffffff !important; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 26px; border-radius: 10px; }
             .note { font-size: 13px; color: #4b5563; line-height: 1.5; background-color: #f9fafb; padding: 12px 14px; border-radius: 8px; }
             .footer { background-color: #f9fafb; padding: 16px 24px; text-align: center; font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; }
@@ -226,7 +231,9 @@ async function enviarAlertaSosContacto(
                 <div class="detail-row"><strong>Coordenadas GPS:</strong> ${coordsText}</div>
                 <div class="detail-row"><strong>Fecha y hora (Lima):</strong> ${escapeHtml(horaLima)}</div>
                 <div class="cta-wrap">
-                    <a class="cta-btn" href="${mapsUrl}" target="_blank" rel="noopener noreferrer">📍 Ver ubicación exacta en Google Maps</a>
+                    ${liveUrl ? `<a class="cta-btn" href="${liveUrl}" target="_blank" rel="noopener noreferrer">🛰️ Ver ubicación EN VIVO</a><br><br>` : ''}
+                    <a class="${liveUrl ? 'link-secundario' : 'cta-btn'}" href="${mapsUrl}" target="_blank" rel="noopener noreferrer">📍 Ubicación inicial en Google Maps</a>
+                    ${liveUrl ? '<div class="live-note">La ubicación en vivo se actualiza cada ~10 segundos mientras la alerta siga activa.</div>' : ''}
                 </div>
                 <div class="note">
                     Intenta comunicarte de inmediato con ${safeCiudadano}${safeTelefono ? ` (${safeTelefono})` : ''}. Si no responde o confirmas peligro, llama al <strong>105 (PNP)</strong>, <strong>106 (SAMU)</strong> o <strong>116 (Bomberos)</strong>.
@@ -246,7 +253,7 @@ async function enviarAlertaSosContacto(
         to: destinatario,
         priority: 'high',
         subject: `🚨 ALERTA SOS: ${ciudadanoNombre || 'Un ciudadano'} necesita ayuda urgente`,
-        text: `🚨 ALERTA SOS DE EMERGENCIA - Lima en Acción\n\nHola ${contactoNombre || 'Contacto de Auxilio'},\n\n${ciudadanoNombre || 'Un ciudadano'} activó el botón SOS y necesita ayuda urgente.${ciudadanoTelefono ? `\nTeléfono: ${ciudadanoTelefono}` : ''}\nUbicación: ${direccion || 'Detectada por GPS'}\nCoordenadas: ${coordsText}\nHora (Lima): ${horaLima}\nGoogle Maps: ${mapsUrl}\n\nIntenta comunicarte de inmediato o llama al 105 (PNP).`,
+        text: `🚨 ALERTA SOS DE EMERGENCIA - Lima en Acción\n\nHola ${contactoNombre || 'Contacto de Auxilio'},\n\n${ciudadanoNombre || 'Un ciudadano'} activó el botón SOS y necesita ayuda urgente.${ciudadanoTelefono ? `\nTeléfono: ${ciudadanoTelefono}` : ''}\nUbicación: ${direccion || 'Detectada por GPS'}\nCoordenadas: ${coordsText}\nHora (Lima): ${horaLima}${liveUrl ? `\nUbicación EN VIVO: ${liveUrl}` : ''}\nGoogle Maps (ubicación inicial): ${mapsUrl}\n\nIntenta comunicarte de inmediato o llama al 105 (PNP).`,
         html: htmlContent
     };
 

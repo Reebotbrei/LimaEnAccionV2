@@ -4,6 +4,8 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
+const os = require('os');
+const fs = require('fs');
 
 const SRC = path.join(__dirname, '..', 'src');
 
@@ -18,6 +20,8 @@ let ultimoGuardado = null;
 let ctrl;
 
 before(() => {
+    console.log = console.warn = () => {}; // el reporter de node:test usa stdout
+    process.env.SEGUIMIENTOS_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'seg-')), 'seguimientos.json');
     stub('services/emailService.js', {
         enviarAlertaSosContacto: (to, _nombre, _ciudadano, telefono) =>
             new Promise(resolve => setTimeout(() => { enviados.push({ to, telefono }); resolve(); }, demoraMs))
@@ -40,7 +44,7 @@ async function enviarSos(body) {
     };
     const inicio = Date.now();
     await ctrl.crearReporte(
-        { body: { tipo: 'SOS', esSos: true, latitud: -12.0, longitud: -77.0, ...body }, headers: {} },
+        { body: { tipo: 'SOS', esSos: true, latitud: -12.0, longitud: -77.0, ...body }, headers: {}, protocol: 'https', get: () => 'test.local' },
         res
     );
     return { codigo, respuesta, ms: Date.now() - inicio };

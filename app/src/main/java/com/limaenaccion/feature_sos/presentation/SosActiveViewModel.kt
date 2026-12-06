@@ -12,6 +12,7 @@ import com.limaenaccion.core.data.network.ApiService
 import com.limaenaccion.core.data.network.RetrofitClient
 import com.limaenaccion.core.data.network.model.ContactoDto
 import com.limaenaccion.core.data.network.model.CreateReportRequest
+import com.limaenaccion.feature_sos.tracking.SosTrackingService
 import com.limaenaccion.core.data.preferences.PreferencesRepository
 import com.limaenaccion.core.data.preferences.PreferencesRepositoryImpl
 import com.limaenaccion.core.data.session.SessionManager
@@ -53,6 +54,9 @@ data class SosActiveUiState(
     val emailNotifyAttempted: Boolean = false,
     val emailsPendingCount: Int = 0,
     val emailLimitReached: Boolean = false,
+    /** Enlace público de ubicación en vivo (lo reciben los contactos por correo y SMS). */
+    val liveTrackingUrl: String? = null,
+    val liveTrackingActive: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -95,8 +99,8 @@ class SosActiveViewModel @JvmOverloads constructor(
             (if (ownerEmail.isBlank()) contactoDao.obtenerTodos() else contactoDao.obtenerDeUsuario(ownerEmail)).collect { contactsList ->
                 val primary = contactsList.firstOrNull { it.esPrincipal } ?: contactsList.firstOrNull()
                 val phones = contactsList.map { it.telefono }
-                val gpsLink = "https://maps.google.com/?q=${_uiState.value.latitude},${_uiState.value.longitude}"
-                val text = "¡ALERTA SOS VECINAL! Me encuentro en peligro y necesito auxilio inmediato. Mi ubicación GPS: $gpsLink (${_uiState.value.addressDesc})"
+                val st = _uiState.value
+                val text = buildSmsText(st.latitude, st.longitude, st.addressDesc, st.liveTrackingUrl)
 
                 _uiState.value = _uiState.value.copy(
                     primaryContact = primary,
@@ -124,8 +128,7 @@ class SosActiveViewModel @JvmOverloads constructor(
 
             // Paso 1: Captura activa del sensor GPS en hardware real
             val loc = DeviceLocationProvider.getBestLocation(getApplication())
-            val gpsLink = "https://maps.google.com/?q=${loc.latitude},${loc.longitude}"
-            val text = "¡ALERTA SOS VECINAL! Me encuentro en peligro y necesito auxilio inmediato. Mi ubicación GPS: $gpsLink (${loc.address})"
+            val text = buildSmsText(loc.latitude, loc.longitude, loc.address, _uiState.value.liveTrackingUrl)
 
             _uiState.value = _uiState.value.copy(
                 latitude = loc.latitude,
@@ -218,7 +221,7 @@ class SosActiveViewModel @JvmOverloads constructor(
                                     contactosSos = contactsDto
                                 )
                             )
-                            true to resp.notificaciones
+                            true to resp
                         } catch (e: Exception) {
                             Log.w("SOS_VM", "Aviso backend SOS: ${e.message}")
                             false to null
@@ -227,7 +230,14 @@ class SosActiveViewModel @JvmOverloads constructor(
 
                     firestoreDeferred.await() to backendDeferred.await()
                 }
-                val (backendOk, notif) = backendResult
+                val (backendOk, resp) = backendResult
+                val notif = resp?.notificaciones
+                val tracking = resp?.seguimiento?.takeIf { it.token.isNotBlank() && it.url.isNotBlank() }
+                val trackingStarted = tracking != null && SosTrackingService.hasLocationPermission(getApplication())
+                if (tracking != null && trackingStarted) {
+                    // Ubicación en vivo: sigue enviando la posición aunque se apague la pantalla
+                    SosTrackingService.start(getApplication(), sosId, tracking.token)
+                }
                 val sentEmails = notif?.correosEnviados ?: 0
                 val withEmailCount = contacts.count { it.correo.isNotBlank() }
 
@@ -240,7 +250,10 @@ class SosActiveViewModel @JvmOverloads constructor(
                         emailsPendingCount = notif?.correosPendientes ?: 0,
                         emailLimitReached = notif?.limiteAlcanzado == true,
                         contactsWithEmailCount = withEmailCount,
-                        emailNotifyAttempted = true
+                        emailNotifyAttempted = true,
+                        liveTrackingUrl = tracking?.url ?: _uiState.value.liveTrackingUrl,
+                        liveTrackingActive = trackingStarted || _uiState.value.liveTrackingActive,
+                        smsText = buildSmsText(loc.latitude, loc.longitude, loc.address, tracking?.url ?: _uiState.value.liveTrackingUrl)
                     )
                 } else {
                     _uiState.value.copy(
@@ -272,8 +285,19 @@ class SosActiveViewModel @JvmOverloads constructor(
 
     fun onDeactivateClicked() {
         dispatchJob?.cancel()
+        // Termina la ubicación en vivo: la página de los contactos muestra "Alerta finalizada"
+        if (_uiState.value.liveTrackingActive) SosTrackingService.stop(getApplication())
         SosSessionConfig.reset()
         _uiState.value = _uiState.value.copy(deactivated = true)
+    }
+
+    private fun buildSmsText(lat: Double, lng: Double, address: String, liveUrl: String?): String {
+        val base = "¡ALERTA SOS VECINAL! Me encuentro en peligro y necesito auxilio inmediato."
+        return if (liveUrl != null) {
+            "$base Sigue mi ubicación EN VIVO: $liveUrl (punto inicial: https://maps.google.com/?q=$lat,$lng)"
+        } else {
+            "$base Mi ubicación GPS: https://maps.google.com/?q=$lat,$lng ($address)"
+        }
     }
 
     fun onSmsSent() {

@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Ubicación en vivo durante un SOS (servicio en primer plano con notificación visible) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!-- Permiso de Cámara Fotográfica real -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -38,6 +41,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".feature_sos.tracking.SosTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <!-- Google Maps API Key oficial para Servicios de Mapas y Geolocalización -->
         <meta-data

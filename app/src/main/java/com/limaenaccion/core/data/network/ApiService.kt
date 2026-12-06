@@ -12,6 +12,8 @@ import com.limaenaccion.core.data.network.model.ReportResponse
 import com.limaenaccion.core.data.network.model.ResetPasswordRequest
 import com.limaenaccion.core.data.network.model.SendRegisterCodeRequest
 import com.limaenaccion.core.data.network.model.SendRegisterCodeResponse
+import com.limaenaccion.core.data.network.model.SosLocationRequest
+import com.limaenaccion.core.data.network.model.SosTokenRequest
 import com.limaenaccion.core.data.network.model.VerifyResetCodeRequest
 import retrofit2.Call
 import retrofit2.http.Body
@@ -47,6 +49,13 @@ interface ApiService {
     // Publicar y listar reportes
     @POST("/api/v1/reportes")
     suspend fun createReport(@Body request: CreateReportRequest): ReportResponse
+
+    // Seguimiento en vivo del SOS
+    @POST("/api/v1/reportes/{id}/ubicacion")
+    suspend fun updateSosLocation(@Path("id") id: String, @Body request: SosLocationRequest): GenericApiResponse
+
+    @POST("/api/v1/reportes/{id}/finalizar")
+    suspend fun finishSosTracking(@Path("id") id: String, @Body request: SosTokenRequest): GenericApiResponse
 
     @GET("/api/v1/reportes")
     suspend fun getReports(): ReportListResponse

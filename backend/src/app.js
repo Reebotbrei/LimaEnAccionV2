@@ -6,8 +6,11 @@ const reportesRoutes = require('./routes/reportes.routes');
 const emergenciasRoutes = require('./routes/emergencias.routes');
 const authRoutes = require('./routes/auth.routes');
 const { validarApiKey } = require('./middlewares/apiKey.middleware');
+const seguimientoController = require('./controllers/seguimiento.controller');
 
 const app = express();
+// Azure App Service está detrás de un proxy HTTPS: necesario para generar enlaces https correctos
+app.set('trust proxy', true);
 
 // Middlewares globales
 app.use(cors());
@@ -24,6 +27,10 @@ app.use('/api', testRoutes); // Libre para comprobar conectividad rápida
 app.use('/api/v1/auth', validarApiKey, authRoutes);
 app.use('/api/v1/reportes', validarApiKey, reportesRoutes);
 app.use('/api/v1/emergencias', validarApiKey, emergenciasRoutes);
+
+// Página pública de ubicación en vivo del SOS (acceso solo con el token aleatorio del enlace)
+app.get('/seguimiento/:token', seguimientoController.pagina);
+app.get('/seguimiento/:token/datos', seguimientoController.datos);
 
 // Ruta base de bienvenida y salud
 app.get('/', (req, res) => {

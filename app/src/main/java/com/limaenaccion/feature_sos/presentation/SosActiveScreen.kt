@@ -267,7 +267,11 @@ fun SosActiveScreen(
                     SosStatusStepRow(
                         icon = Icons.Filled.LocationOn,
                         title = strings.sosStepGps,
-                        description = "Coordenadas: ${uiState.latitude}, ${uiState.longitude} (${uiState.addressDesc})",
+                        description = "Coordenadas: ${uiState.latitude}, ${uiState.longitude} (${uiState.addressDesc})" + when {
+                            uiState.liveTrackingActive -> "\n📡 Ubicación EN VIVO activa: tus contactos ven cómo te mueves (se actualiza cada ~10 s)."
+                            uiState.liveTrackingUrl != null -> "\n⚠️ Sin permiso de ubicación: el enlace en vivo solo muestra el punto inicial."
+                            else -> ""
+                        },
                         isCompleted = true,
                         isLoading = false,
                         accentColor = sem.sosOk

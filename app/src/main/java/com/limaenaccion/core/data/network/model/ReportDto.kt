@@ -23,11 +23,27 @@ data class SosNotificacionesDto(
     val limiteAlcanzado: Boolean = false
 )
 
+/** Enlace público de ubicación en vivo de un SOS (el token solo lo conocen el usuario y sus contactos). */
+data class SeguimientoDto(
+    val token: String = "",
+    val url: String = ""
+)
+
+data class SosLocationRequest(
+    val token: String,
+    val latitud: Double,
+    val longitud: Double,
+    val precision: Double? = null
+)
+
+data class SosTokenRequest(val token: String)
+
 data class ReportResponse(
     val status: String,
     val message: String,
     val data: ReportDto,
-    val notificaciones: SosNotificacionesDto? = null
+    val notificaciones: SosNotificacionesDto? = null,
+    val seguimiento: SeguimientoDto? = null
 )
 
 data class ReportListResponse(
