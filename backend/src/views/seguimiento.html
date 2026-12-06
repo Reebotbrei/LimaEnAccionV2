@@ -6,8 +6,6 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Ubicación en vivo · Alerta SOS · Lima en Acción</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <style>
         * { box-sizing: border-box; }
         html, body { margin: 0; height: 100%; font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #111827; background: #f3f4f6; }
@@ -16,7 +14,8 @@
         header.finalizado { background: #374151; }
         header h1 { margin: 0; font-size: 18px; }
         header p { margin: 4px 0 0; font-size: 14px; }
-        #mapa { flex: 1; min-height: 300px; }
+        #mapa { flex: 1; min-height: 300px; position: relative; background: #e5e7eb; }
+        #mapa iframe { width: 100%; height: 100%; border: 0; display: block; }
         .panel { background: #fff; padding: 12px 16px; border-top: 1px solid #e5e7eb; font-size: 14px; line-height: 1.5; }
         .panel strong { color: #111827; }
         .acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
@@ -32,7 +31,7 @@
     <h1 id="titulo">🚨 Alerta SOS activa</h1>
     <p id="subtitulo">Cargando ubicación en vivo…</p>
 </header>
-<div id="mapa" role="region" aria-label="Mapa con la ubicación en vivo"></div>
+<div id="mapa" role="region" aria-label="Mapa de Google Maps con la ubicación en vivo"></div>
 <div class="panel" aria-live="polite">
     <div id="estado">Conectando…</div>
     <div class="acciones">
@@ -41,14 +40,14 @@
     </div>
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 (function () {
     var token = location.pathname.split('/').filter(Boolean).pop();
     var urlDatos = '/seguimiento/' + encodeURIComponent(token) + '/datos';
     var INTERVALO_MS = 5000;
-    var mapa = null, marcador = null, circulo = null, linea = null, primeraVez = true, temporizador = null;
+    var mapa = null, marcador = null, circulo = null, linea = null;
+    var sdkListo = false, primeraVez = true, temporizador = null;
+    var ultimoDato = null, usarRespaldoEmbed = false, iframeEmbed = null, ultimaCoordEmbed = '';
 
     function $(id) { return document.getElementById(id); }
 
@@ -60,19 +59,115 @@
         return 'hace ' + Math.round(m / 60) + ' h';
     }
 
-    function iniciarMapa(lat, lng) {
-        if (typeof L === 'undefined') return; // sin mapa (sin internet a unpkg): se usa el enlace a Google Maps
-        mapa = L.map('mapa').setView([lat, lng], 17);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; colaboradores de OpenStreetMap'
-        }).addTo(mapa);
-        marcador = L.marker([lat, lng]).addTo(mapa);
-        circulo = L.circle([lat, lng], { radius: 0, color: '#991b1b', weight: 1, fillOpacity: 0.12 }).addTo(mapa);
-        linea = L.polyline([], { color: '#1d4ed8', weight: 4, opacity: 0.7 }).addTo(mapa);
+    function actualizarEmbed(lat, lng) {
+        var coordKey = Number(lat).toFixed(6) + ',' + Number(lng).toFixed(6);
+        if (!iframeEmbed) {
+            var cont = $('mapa');
+            if (!cont) return;
+            cont.innerHTML = '';
+            iframeEmbed = document.createElement('iframe');
+            iframeEmbed.title = 'Ubicación en vivo en Google Maps';
+            iframeEmbed.loading = 'lazy';
+            iframeEmbed.referrerPolicy = 'no-referrer-when-downgrade';
+            cont.appendChild(iframeEmbed);
+        }
+        if (ultimaCoordEmbed !== coordKey) {
+            ultimaCoordEmbed = coordKey;
+            iframeEmbed.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(coordKey) + '&z=17&output=embed';
+        }
     }
 
+    window.__activarRespaldoGoogleEmbed = function () {
+        usarRespaldoEmbed = true;
+        mapa = null;
+        marcador = null;
+        circulo = null;
+        linea = null;
+        if (ultimoDato) {
+            actualizarEmbed(ultimoDato.latitud, ultimoDato.longitud);
+        }
+    };
+
+    window.gm_authFailure = function () {
+        window.__activarRespaldoGoogleEmbed();
+    };
+
+    function iniciarGoogleMap(lat, lng) {
+        if (usarRespaldoEmbed) {
+            actualizarEmbed(lat, lng);
+            return;
+        }
+        if (!sdkListo || typeof google === 'undefined' || !google.maps) return;
+
+        var centro = { lat: lat, lng: lng };
+        mapa = new google.maps.Map($('mapa'), {
+            center: centro,
+            zoom: 17,
+            streetViewControl: false,
+            mapTypeControl: false,
+            fullscreenControl: true
+        });
+        marcador = new google.maps.Marker({
+            position: centro,
+            map: mapa,
+            title: 'Ubicación SOS en vivo'
+        });
+        circulo = new google.maps.Circle({
+            map: mapa,
+            center: centro,
+            radius: 0,
+            strokeColor: '#991b1b',
+            strokeOpacity: 0.7,
+            strokeWeight: 1,
+            fillColor: '#991b1b',
+            fillOpacity: 0.12
+        });
+        linea = new google.maps.Polyline({
+            map: mapa,
+            path: [],
+            geodesic: true,
+            strokeColor: '#1d4ed8',
+            strokeOpacity: 0.75,
+            strokeWeight: 4
+        });
+    }
+
+    function actualizarMapa(d) {
+        if (usarRespaldoEmbed) {
+            actualizarEmbed(d.latitud, d.longitud);
+            return;
+        }
+        if (!mapa) iniciarGoogleMap(d.latitud, d.longitud);
+        if (!mapa) return;
+
+        var pos = { lat: d.latitud, lng: d.longitud };
+        var ruta = Array.isArray(d.ruta)
+            ? d.ruta.map(function (pt) { return { lat: pt[0], lng: pt[1] }; })
+            : [];
+
+        marcador.setPosition(pos);
+        circulo.setCenter(pos);
+        circulo.setRadius(d.precision || 0);
+        linea.setPath(ruta);
+
+        if (primeraVez) {
+            mapa.setCenter(pos);
+            mapa.setZoom(17);
+            primeraVez = false;
+        } else {
+            mapa.panTo(pos);
+        }
+    }
+
+    window.__initGoogleMap = function () {
+        sdkListo = true;
+        if (ultimoDato && !usarRespaldoEmbed) {
+            actualizarMapa(ultimoDato);
+        }
+    };
+
     function pintar(d) {
+        ultimoDato = d;
         var finalizado = !d.activo;
         $('cabecera').className = finalizado ? 'finalizado' : '';
         $('titulo').textContent = finalizado ? '✅ Alerta SOS finalizada' : '🚨 Alerta SOS activa';
@@ -94,14 +189,7 @@
         }
         $('enlaceMaps').href = 'https://www.google.com/maps/search/?api=1&query=' + d.latitud + ',' + d.longitud;
 
-        if (!mapa) iniciarMapa(d.latitud, d.longitud);
-        if (mapa) {
-            var pos = [d.latitud, d.longitud];
-            marcador.setLatLng(pos);
-            circulo.setLatLng(pos).setRadius(d.precision || 0);
-            linea.setLatLngs(d.ruta || []);
-            if (primeraVez) { mapa.setView(pos, 17); primeraVez = false; } else { mapa.panTo(pos); }
-        }
+        actualizarMapa(d);
         if (finalizado && temporizador) { clearInterval(temporizador); temporizador = null; }
     }
 
@@ -134,5 +222,8 @@
     temporizador = setInterval(consultar, INTERVALO_MS);
 })();
 </script>
+<script async defer
+        src="https://maps.googleapis.com/maps/api/js?key={{GOOGLE_MAPS_KEY}}&callback=__initGoogleMap&language=es&region=PE"
+        onerror="__activarRespaldoGoogleEmbed()"></script>
 </body>
 </html>

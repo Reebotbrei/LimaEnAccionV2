@@ -1,6 +1,9 @@
+const fs = require('fs');
 const path = require('path');
 const seguimientoStore = require('../data/seguimientoStore');
 const reportesStore = require('../data/reportesStore');
+
+const VISTA_SEGUIMIENTO = fs.readFileSync(path.join(__dirname, '..', 'views', 'seguimiento.html'), 'utf8');
 
 // La posición del reporte SOS en Firestore (mapa de vecinos) se refresca como máximo cada 30 s
 const INTERVALO_SYNC_REPORTE_MS = 30 * 1000;
@@ -66,7 +69,13 @@ function cabecerasPrivadas(res) {
 // GET /seguimiento/:token  (página pública para los contactos)
 exports.pagina = (req, res) => {
     cabecerasPrivadas(res);
-    res.sendFile(path.join(__dirname, '..', 'views', 'seguimiento.html'));
+    const googleMapsKey = (
+        process.env.GOOGLE_MAPS_JS_KEY ||
+        process.env.GOOGLE_MAPS_API_KEY ||
+        'AIzaSyBXsXR4azhzHnmdfRR19ZYVZA8Nkl6qjWE'
+    ).trim();
+    const html = VISTA_SEGUIMIENTO.replace(/\{\{GOOGLE_MAPS_KEY\}\}/g, encodeURIComponent(googleMapsKey));
+    res.type('html').send(html);
 };
 
 // GET /seguimiento/:token/datos  (la página lo consulta cada pocos segundos)

@@ -85,7 +85,10 @@ test('la ubicación se actualiza y la página pública la ve (sin correo del aut
     const pagina = await fetch(`${base}/seguimiento/${seg.token}`);
     assert.equal(pagina.status, 200);
     assert.match(pagina.headers.get('x-robots-tag'), /noindex/);
-    assert.match(await pagina.text(), /Ubicación en vivo/);
+    const html = await pagina.text();
+    assert.match(html, /Ubicación en vivo/);
+    assert.match(html, /maps\.googleapis\.com\/maps\/api\/js/);
+    assert.equal(/openstreetmap|leaflet/i.test(html), false);
 });
 
 test('sin el token correcto no se puede mover la ubicación de otro SOS', async () => {
